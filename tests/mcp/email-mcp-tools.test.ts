@@ -62,7 +62,7 @@ describe("EmailMCP tool surface", () => {
 		const listEmails = tools.find((t) => t.name === "list_emails")!;
 		const props = listEmails.inputSchema.properties as Record<string, { type?: string; default?: unknown }>;
 		expect(Object.keys(props).sort()).toEqual(["folder", "limit", "mailboxId", "page"]);
-		expect(props.limit.type).toBe("number");
+		expect(props.limit.type).toBe("integer"); // z.number().int() → JSON Schema "integer" under zod 4
 		expect(props.limit.default).toBe(20);
 		expect(listEmails.inputSchema.required).toContain("mailboxId");
 	});

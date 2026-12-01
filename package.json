@@ -47,11 +47,11 @@
 		"@tiptap/extension-underline": "3.31.4",
 		"@tiptap/react": "3.31.4",
 		"@tiptap/starter-kit": "3.31.4",
-		"agents": "^0.33.0",
+		"agents": "^0.34.1",
 		"ai": "^7.0.173",
-		"dompurify": "^3.4.18",
+		"dompurify": "^3.5.0",
 		"drizzle-orm": "^0.45.3",
-		"hono": "^4.13.19",
+		"hono": "^4.13.23",
 		"isbot": "^5.2.2",
 		"jose": "^6.2.12",
 		"postal-mime": "^4.2.1",
@@ -99,7 +99,13 @@
 		"@tiptap/extension-paragraph": "3.31.4",
 		"@tiptap/extension-strike": "3.31.4",
 		"@tiptap/extension-text": "3.31.4",
-		"sharp": "^0.35.4"
+		"sharp": "^0.35.4",
+		"@cloudflare/vitest-pool-workers": {
+			"zod": "$zod"
+		},
+		"vite-node": {
+			"vite": "^7.3.7"
+		}
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.43.1",
@@ -120,7 +126,7 @@
 		"typescript": "^5.9.3",
 		"vite": "^8.3.8",
 		"vite-tsconfig-paths": "^6.1.1",
-		"vitest": "^4.1.11",
+		"vitest": "^4.1.12",
 		"wrangler": "~4.107.1"
 	}
 }
