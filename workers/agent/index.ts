@@ -511,9 +511,10 @@ export class EmailAgent extends AIChatAgent<any> {
 			}
 		} catch (e) {
 			console.warn(
-				"Pre-read failed, agent will use tools:",
+				"Pre-read failed, skipping auto-draft:",
 				(e as Error).message,
 			);
+			return;
 		}
 
 		let autoPrompt = `A new email just arrived. Draft an appropriate response using draft_reply.
