@@ -85,7 +85,7 @@ export interface AttachmentScoreResult {
  */
 export function extractExtension(filename: string | null | undefined): string {
 	if (!filename) return "";
-	const stripped = filename.trim();
+	const stripped = filename.trim().replace(/[ .]+$/, "");
 	if (stripped.length === 0) return "";
 	const lastDot = stripped.lastIndexOf(".");
 	if (lastDot <= 0 || lastDot === stripped.length - 1) return "";
