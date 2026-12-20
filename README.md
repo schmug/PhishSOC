@@ -227,7 +227,7 @@ mx.cloudflare.net, google.com, outlook.com
 | --- | --- | --- |
 | Sender blocklist | µs | Before storage. Mailbox > domain > org precedence; drop, bounce, or Spam |
 | Auth parse | µs | SPF/DKIM/DMARC from `Authentication-Results`, gated by trusted authserv-ids; sender trust is bound to the DMARC-evaluated From domain |
-| URL extract + heuristics | ms | Homograph/Levenshtein against high-value domains, shorteners, and own-domain lookalikes (sender and link domains imitating your domains, up to +25) |
+| URL extract + heuristics | ms | Homograph/Levenshtein against high-value domains, shorteners, deceptive link text (anchor text naming a different domain than its href), and own-domain lookalikes (sender and link domains imitating your domains, up to +25) |
 | Threat-intel feeds | ms | Bloom-filter lookup of canonicalized URLs/hosts against [feeds](workers/intel/feeds.ts) (URLhaus, PhishDestroy, and configurable feeds); hits in 2+ feeds floor the score at quarantine |
 | Sender reputation | ms | Rolling per-mailbox score, flagged-sender fast path, CrowdSec prior for first-time senders, and display-name impersonation detection (up to +30) |
 | Triage short-circuits | µs | Hard block on confirmed intel or flagged sender; hard allow on DMARC pass plus allowlist or trusted history |
