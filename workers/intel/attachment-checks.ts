@@ -102,7 +102,7 @@ const MIME_EXT_MAP: Record<string, string[]> = {
 
 /** Final extension (lowercased), or empty string if none. */
 export function finalExtension(filename: string): string {
-	const clean = filename.toLowerCase().trim();
+	const clean = filename.toLowerCase().trim().replace(/[ .]+$/, "");
 	const idx = clean.lastIndexOf(".");
 	if (idx < 0 || idx === clean.length - 1) return "";
 	return clean.slice(idx + 1);
