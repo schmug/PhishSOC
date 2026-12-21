@@ -58,6 +58,9 @@ describe("EmailMCP tool surface", () => {
 		const { tools } = await client.listTools();
 		expect(tools.map((t) => t.name).sort()).toEqual(EXPECTED_TOOLS);
 		for (const t of tools) expect(t.inputSchema.type).toBe("object");
+		// Clients use this hint to separate read tools from the rest.
+		const readOnly = tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
+		expect(readOnly.sort()).toEqual(["get_email", "get_thread", "list_emails", "list_mailboxes", "search_emails"]);
 
 		const listEmails = tools.find((t) => t.name === "list_emails")!;
 		const props = listEmails.inputSchema.properties as Record<string, { type?: string; default?: unknown }>;
@@ -75,7 +78,7 @@ describe("EmailMCP tool surface", () => {
 		});
 		expect(res.isError).toBe(true);
 		expect(JSON.stringify(res.content)).toContain("not found");
-		expect(bucket.head).toHaveBeenCalledWith("mailboxes/nobody@example.com.json");
+		expect(bucket.get).toHaveBeenCalledWith("mailboxes/nobody@example.com.json");
 	});
 
 	it("rejects arguments that fail the zod schema before the handler runs", async () => {
@@ -84,6 +87,6 @@ describe("EmailMCP tool surface", () => {
 			.callTool({ name: "list_emails", arguments: { mailboxId: "a@example.com", limit: "lots" } })
 			.catch((e: unknown) => ({ isError: true, content: String(e) }));
 		expect(res.isError).toBe(true);
-		expect(bucket.head).not.toHaveBeenCalled();
+		expect(bucket.get).not.toHaveBeenCalled();
 	});
 });

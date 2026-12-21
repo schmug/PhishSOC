@@ -51,10 +51,13 @@ const TOOLS = [
 	{ name: "get_thread", desc: "Load a conversation thread" },
 	{ name: "search_emails", desc: "Search emails by query" },
 	{ name: "draft_reply", desc: "Draft a reply to an email" },
+	{ name: "create_draft", desc: "Write a new draft" },
+	{ name: "update_draft", desc: "Edit a draft" },
 	{ name: "send_reply", desc: "Send a reply" },
 	{ name: "send_email", desc: "Send a new email" },
 	{ name: "mark_email_read", desc: "Mark email as read/unread" },
 	{ name: "move_email", desc: "Move email to a folder" },
+	{ name: "delete_email", desc: "Permanently delete an email" },
 ];
 
 export default function MCPPanel() {
@@ -113,6 +116,11 @@ export default function MCPPanel() {
 					<h4 className="text-xs uppercase tracking-wider font-semibold text-ink-3 px-0.5">
 						Available Tools
 					</h4>
+					<p className="text-xs text-ink-3 leading-relaxed px-0.5">
+						What a client can do in a mailbox depends on its “Claude / MCP
+						access” level, under that mailbox's Settings. New mailboxes are
+						read-only.
+					</p>
 					<div className="border border-line rounded-lg divide-y divide-line">
 						{TOOLS.map((tool) => (
 							<div

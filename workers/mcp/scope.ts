@@ -22,9 +22,19 @@
  *     stay off. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and the ACL.
  *   - `MCP_MAX_BODY_CHARS` — cap on the plain-text body returned per message.
  *     Default 20000.
+ *
+ * These are an upper limit for the whole server. Within it, each mailbox has
+ * its own `mcpAccess` level, set in the app (see shared/mcp-access.ts).
  */
 
 import { stripHtmlToText } from "../lib/email-helpers";
+import { Folders } from "../../shared/folders";
+import {
+	DEFAULT_MCP_ACCESS,
+	isMcpAccess,
+	minMcpAccess,
+	type McpAccess,
+} from "../../shared/mcp-access";
 
 export interface McpScopeEnv {
 	MCP_READ_ONLY?: string;
@@ -110,6 +120,54 @@ export function canDraftIn(scope: McpScope, mailboxId: string): boolean {
 	if (!mailboxInScope(scope, mailboxId)) return false;
 	if (scope.draftMailboxes === null) return !scope.readOnly;
 	return scope.draftMailboxes.includes(mailboxId.trim().toLowerCase());
+}
+
+/** The most the Worker variables allow in this mailbox. */
+export function mcpAccessCeiling(scope: McpScope, mailboxId: string): McpAccess {
+	if (!mailboxInScope(scope, mailboxId)) return "none";
+	if (!scope.readOnly) return "full";
+	return canDraftIn(scope, mailboxId) ? "draft" : "read";
+}
+
+/** Level when the mailbox has none set. Listing it in `MCP_DRAFT_MAILBOXES` opts it into drafts. */
+export function mcpAccessDefault(scope: McpScope, mailboxId: string): McpAccess {
+	const wanted =
+		scope.draftMailboxes !== null && canDraftIn(scope, mailboxId) ? "draft" : DEFAULT_MCP_ACCESS;
+	return minMcpAccess(wanted, mcpAccessCeiling(scope, mailboxId));
+}
+
+/**
+ * Effective level for a mailbox, given its stored settings blob. Fails closed:
+ * a blob that isn't an object, or an unknown `mcpAccess` value, means no access.
+ */
+export function effectiveMcpAccess(
+	scope: McpScope,
+	mailboxId: string,
+	settings: unknown,
+): McpAccess {
+	if (!settings || typeof settings !== "object" || Array.isArray(settings)) return "none";
+	const stored = (settings as { mcpAccess?: unknown }).mcpAccess;
+	if (stored === undefined) return mcpAccessDefault(scope, mailboxId);
+	if (!isMcpAccess(stored)) return "none";
+	return minMcpAccess(stored, mcpAccessCeiling(scope, mailboxId));
+}
+
+/**
+ * Why a move is refused below full access, or null when it is fine. Releasing
+ * mail from Quarantine or Spam undoes a security verdict, which is what a
+ * malicious message would ask for. Moving into Drafts would make received mail
+ * editable through update_draft, and Sent should hold only sent mail.
+ */
+export function restrictedMoveReason(from: string | null | undefined, to: string): string | null {
+	const source = from?.toLowerCase();
+	const target = to.trim().toLowerCase();
+	if (source === Folders.QUARANTINE || source === Folders.SPAM) {
+		return "Taking mail out of Quarantine or Spam needs full access. Ask the mailbox owner to do it in the app.";
+	}
+	if (target === Folders.DRAFT || target === Folders.SENT) {
+		return "Moving mail into Drafts or Sent needs full access.";
+	}
+	return null;
 }
 
 function cap(text: string, max: number): { text: string; truncated: boolean } {

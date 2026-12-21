@@ -2,6 +2,8 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
+import type { McpAccess } from "shared/mcp-access";
+
 export interface SignatureSettings {
 	enabled: boolean;
 	text: string;
@@ -157,6 +159,8 @@ export interface MailboxSettings {
 	sidecar?: SidecarSettings;
 	/** Leave this mailbox out of the /inbox All inboxes view. */
 	hideFromAllInboxes?: boolean;
+	/** What MCP clients may do in this mailbox; see `shared/mcp-access.ts`. */
+	mcpAccess?: McpAccess;
 }
 
 export interface Mailbox {
@@ -171,6 +175,9 @@ export interface Mailbox {
 	/** Poll health for a sidecar mailbox; null when not sidecar-configured.
 	 * Present on both the list endpoint and the single-mailbox GET. */
 	sidecar_health?: SidecarHealth | null;
+	/** Default and maximum `mcpAccess` level under the Worker's MCP_* variables.
+	 * Present on the single-mailbox GET only. */
+	mcp_access?: { default: McpAccess; ceiling: McpAccess };
 }
 
 export interface Email {

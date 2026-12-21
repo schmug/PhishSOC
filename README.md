@@ -144,6 +144,16 @@ Access service tokens carry no email identity, so they can only reach mailboxes 
 
 The MCP server is served over Streamable HTTP at `https://<your-host>/mcp`, behind the same Cloudflare Access application as the app.
 
+### Claude (claude.ai, desktop, mobile)
+
+1. In Cloudflare Zero Trust, edit the PhishSOC Access application and turn on **Managed OAuth** under **Advanced settings**. Add `https://claude.ai/api/mcp/auth_callback` to the allowed redirect URIs.
+2. In Claude, open Settings → Connectors, add a custom connector with the URL `https://<your-host>/mcp`, and sign in through Access.
+3. Choose what Claude may do in each mailbox (see [below](#choosing-what-mcp-clients-can-do)).
+
+Claude signs in as you, so it reaches the mailboxes you can open. How long that sign-in lasts is set by **Grant session duration** in the Managed OAuth settings.
+
+### Clients that use a service token
+
 1. In Cloudflare Zero Trust, create a **service token** (Access → Service Auth) and add a policy with the **Service Auth** action that includes that token on the PhishSOC Access application.
 2. Register the server with your client, passing the token as headers. For Claude Code:
 
@@ -155,22 +165,36 @@ The MCP server is served over Streamable HTTP at `https://<your-host>/mcp`, behi
 
 3. Ask the client to `list_mailboxes` to confirm it works.
 
-Because a service token has no email identity, MCP clients see only mailboxes without an ACL. ACL-scoped mailboxes stay private to their members. MCP sends go through the same send-risk checks as the UI.
+Because a service token has no email identity, these clients see only mailboxes without an ACL. ACL-scoped mailboxes stay private to their members. MCP sends go through the same send-risk checks as the UI.
 
-### Narrowing what MCP clients can do
+### Choosing what MCP clients can do
 
-Four optional Worker variables limit the MCP server. Set them under Worker → Settings → Variables & Secrets, or with `wrangler secret put`.
+Each mailbox has a **Claude / MCP access** level in its Settings. Every tool call checks it, and a change applies to the next call.
+
+| Level | Allows |
+| --- | --- |
+| No access | Nothing. The mailbox looks as if it doesn't exist. |
+| Read | List, read and search. This is the default. |
+| Read and draft | Also create and edit drafts. A person sends them from the app. |
+| Read, draft and organize | Also mark read and move between folders, but not out of Quarantine or Spam, or into Drafts or Sent. |
+| Full access | Also send, permanently delete, and release quarantined mail. The send-risk checks still apply. |
+
+The level covers every MCP client that can reach the mailbox. Email is written by outsiders and may contain instructions aimed at an AI client, so give each mailbox the lowest level that works. The level limits the MCP tools only: a service token also passes Access for the app's own HTTP API, so treat it as a full credential.
+
+### Limiting the whole server
+
+Four optional Worker variables set an upper limit that the per-mailbox levels cannot exceed. Set them under Worker → Settings → Variables & Secrets, or with `wrangler secret put`.
 
 | Variable | Effect |
 | --- | --- |
 | `MCP_READ_ONLY` | `true` offers only `list_mailboxes`, `list_emails`, `get_email`, `get_thread` and `search_emails`. The draft, send, delete, move and mark-read tools are not registered. |
 | `MCP_ALLOWED_DOMAINS` | Comma-separated domains, e.g. `example.com`. `list_mailboxes` shows only mailboxes on those domains, and every tool refuses any other mailbox. Mailbox ACLs still apply on top. |
-| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and their drafts count as agent-written, so sending one later gets the stricter send-risk tier. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
+| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
 | `MCP_MAX_BODY_CHARS` | Maximum plain-text body length per message. Default `20000`. |
 
 For a client that should read one domain and only draft replies from one mailbox, set `MCP_READ_ONLY=true`, `MCP_ALLOWED_DOMAINS=example.com` and `MCP_DRAFT_MAILBOXES=support@example.com`. A person still sends each draft from the app.
 
-`update_draft` only changes messages in the Drafts folder, and an agent-written draft stays agent-written after any edit.
+`update_draft` only changes messages in the Drafts folder, and drafts written over MCP count as agent-written, even after an edit, so sending one gets the stricter send-risk tier.
 
 MCP tools always return message bodies as plain text, never the stored HTML, and add a `content_notice` field saying the content is sender-written. Longer bodies are cut and marked `body_truncated: true`. List and search snippets are plain text too.
 
