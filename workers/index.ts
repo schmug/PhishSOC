@@ -22,6 +22,7 @@ import { OrgSettingsWrite } from "../shared/org-settings";
 import { getDomainSettings, putDomainSettings, domainFromMailboxId } from "./lib/domain-settings";
 import { DomainSettings } from "../shared/domain-settings";
 import { MailboxSettings, NewEmailWebhookSettings, SidecarSettings } from "../shared/mailbox-settings";
+import { mcpAccessCeiling, mcpAccessDefault, parseMcpScope } from "./mcp/scope";
 import { runSecurityPipeline, type FinalVerdict } from "./security";
 import { resolveRelayPolicy } from "./lib/relay-policy";
 import { relayAfterVerdict } from "./lib/gateway-relay";
@@ -1191,7 +1192,15 @@ app.get("/api/v1/mailboxes/:mailboxId", async (c: AppContext) => {
 		}
 	}
 
-	return c.json({ id: mailboxId, name: mailboxId, email: mailboxId, settings, sidecar_health });
+	// What the Worker's MCP_* variables allow here, so the settings page can
+	// show the level in effect and disable levels the server would cap.
+	const mcpScope = parseMcpScope(c.env);
+	const mcp_access = {
+		default: mcpAccessDefault(mcpScope, mailboxId),
+		ceiling: mcpAccessCeiling(mcpScope, mailboxId),
+	};
+
+	return c.json({ id: mailboxId, name: mailboxId, email: mailboxId, settings, sidecar_health, mcp_access });
 });
 
 app.get("/api/v1/mailboxes/:mailboxId/dashboard", async (c: AppContext) => {

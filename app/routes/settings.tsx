@@ -26,6 +26,8 @@ import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
 } from "~/components/NewEmailWebhookCard";
+import { McpAccessCard } from "~/components/McpAccessCard";
+import type { McpAccess } from "shared/mcp-access";
 import type { HubConfigSettings, SecuritySettings, YaraMailScannerSettings } from "~/types";
 import {
 	TEXT_MODELS,
@@ -177,6 +179,10 @@ export default function SettingsRoute() {
 		NewEmailWebhookSettings | undefined
 	>(undefined);
 
+	// What MCP clients may do here. undefined = never chosen: the server's
+	// default applies and the key is left out on save.
+	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
+
 	const [isSaving, setIsSaving] = useState(false);
 
 	// Initialise form state from the resolved settings ONCE per mailbox.
@@ -200,6 +206,7 @@ export default function SettingsRoute() {
 
 		setDisplayName(mailbox.settings?.fromName || mailbox.name || "");
 		setHideFromAllInboxes(mailbox.settings?.hideFromAllInboxes === true);
+		setMcpAccess(mailbox.settings?.mcpAccess);
 
 		// Inheritance fallback for the "no override" case: domain wins over
 		// org, matching the resolver's mailbox > domain > org > default chain.
@@ -410,6 +417,7 @@ export default function SettingsRoute() {
 			fromName: displayName,
 			// Explicit undefined overrides a stale `true` carried by the spread above.
 			hideFromAllInboxes: hideFromAllInboxes || undefined,
+			mcpAccess,
 			agentSystemPrompt: promptOverride ? agentPrompt.trim() || undefined : undefined,
 			autoDraft: autoDraftOverride ? { enabled: autoDraftEnabled } : undefined,
 			agentModel: modelOverride ? resolvedModel || undefined : undefined,
@@ -554,6 +562,12 @@ export default function SettingsRoute() {
 						</p>
 					</div>
 				</div>
+
+				<McpAccessCard
+					value={mcpAccess}
+					onChange={setMcpAccess}
+					limits={mailbox.mcp_access}
+				/>
 
 				{/* Passkeys — per-user step-up for risky sends (#376). */}
 				<PasskeyPanel />

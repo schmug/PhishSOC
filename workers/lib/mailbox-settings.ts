@@ -457,12 +457,18 @@ function normalizeSecurity(s: MailboxSecuritySettings): MailboxSecuritySettings 
  * Fields the general mailbox PUT must never write: `honeypot` (operator
  * provisioning, #24) and `blocklist` (owned by the /blocklist endpoints).
  * Persisted values win; incoming values are discarded.
+ *
+ * `mcpAccess` can be changed here, but a payload that leaves it out keeps the
+ * stored level, so a client unaware of it can't reopen a mailbox set to "none".
  */
 export function preserveOwnedMailboxFields(existing: MailboxSettings, incoming: MailboxSettings): MailboxSettings {
 	const out: MailboxSettings = { ...incoming };
 	delete out.blocklist;
 	if (existing.honeypot) out.honeypot = existing.honeypot;
 	if (existing.blocklist?.length) out.blocklist = existing.blocklist;
+	if (out.mcpAccess === undefined && existing.mcpAccess !== undefined) {
+		out.mcpAccess = existing.mcpAccess;
+	}
 	return out;
 }
 
