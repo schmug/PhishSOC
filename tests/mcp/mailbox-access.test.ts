@@ -18,10 +18,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EmailMCP } from "../../workers/mcp/index";
 import {
-	effectiveMcpAccess,
 	mcpAccessCeiling,
 	mcpAccessDefault,
+	mcpTierCeiling,
 	parseMcpScope,
+	readMcpAccess,
 	restrictedMoveReason,
 } from "../../workers/mcp/scope";
 import { MCP_ACCESS_LEVELS, type McpAccess } from "../../shared/mcp-access";
@@ -177,11 +178,78 @@ describe("Worker variables cap the mailbox level", () => {
 		expect(mcpAccessDefault(parseMcpScope({}), MB)).toBe("read");
 	});
 
-	it("never lets a mailbox level exceed the ceiling, but lets it go lower", () => {
-		expect(effectiveMcpAccess(scope, MB, { mcpAccess: "full" })).toBe("read");
-		expect(effectiveMcpAccess(scope, "support@example.com", { mcpAccess: "full" })).toBe("draft");
-		expect(effectiveMcpAccess(scope, "support@example.com", { mcpAccess: "read" })).toBe("read");
-		expect(effectiveMcpAccess(scope, "support@example.com", {})).toBe("draft");
+	it("never lets a level exceed the ceiling, but lets it go lower", async () => {
+		const level = (id: string, blob: string) => readMcpAccess(fakeBucket({ [`mailboxes/${id}.json`]: blob }), scope, id);
+		expect(await level(MB, settings("full"))).toBe("read");
+		expect(await level("support@example.com", settings("full"))).toBe("draft");
+		expect(await level("support@example.com", settings("read"))).toBe("read");
+		expect(await level("support@example.com", settings())).toBe("draft");
+	});
+
+	it("reports the ceiling for a domain and the org", () => {
+		expect(mcpTierCeiling(scope, "example.com")).toBe("draft");
+		expect(mcpTierCeiling(scope, "other.test")).toBe("none");
+		expect(mcpTierCeiling(scope)).toBe("draft");
+		expect(mcpTierCeiling(parseMcpScope({ MCP_READ_ONLY: "1" }), "example.com")).toBe("read");
+		expect(mcpTierCeiling(parseMcpScope({}))).toBe("full");
+	});
+});
+
+function fakeBucket(blobs: Record<string, string>, failing: string[] = []) {
+	const get = vi.fn(async (key: string) => {
+		if (failing.includes(key)) throw new Error("R2 unavailable");
+		return key in blobs ? { json: async () => JSON.parse(blobs[key]) } : null;
+	});
+	return { get } as unknown as Pick<R2Bucket, "get"> & { get: typeof get };
+}
+
+describe("inheritance: mailbox > domain > org > default", () => {
+	const scope = parseMcpScope({});
+	const MAILBOX = `mailboxes/${MB}.json`;
+	const DOMAIN = "domains/example.com.json";
+	const ORG = "org/settings.json";
+
+	it.each([
+		["mailbox wins", { [MAILBOX]: settings("none"), [DOMAIN]: settings("full"), [ORG]: settings("full") }, "none"],
+		["mailbox can go above its domain", { [MAILBOX]: settings("organize"), [DOMAIN]: settings("none") }, "organize"],
+		["domain beats org", { [MAILBOX]: settings(), [DOMAIN]: settings("draft"), [ORG]: settings("none") }, "draft"],
+		["org applies when nothing closer does", { [MAILBOX]: settings(), [DOMAIN]: settings(), [ORG]: settings("none") }, "none"],
+		["null means inherit", { [MAILBOX]: settings(null), [DOMAIN]: settings("draft") }, "draft"],
+		["default when no tier sets one", { [MAILBOX]: settings() }, "read"],
+	] as Array<[string, Record<string, string>, McpAccess]>)("%s", async (_name, blobs, expected) => {
+		expect(await readMcpAccess(fakeBucket(blobs), scope, MB)).toBe(expected);
+	});
+
+	it("matches the domain blob whatever the case of the mailbox address", async () => {
+		const bucket = fakeBucket({ "mailboxes/Me@Example.COM.json": settings(), [DOMAIN]: settings("none") });
+		expect(await readMcpAccess(bucket, scope, "Me@Example.COM")).toBe("none");
+	});
+
+	it("gives no access when an inherited tier can't be read or is malformed", async () => {
+		const blobs = { [MAILBOX]: settings(), [DOMAIN]: settings(), [ORG]: settings("read") };
+		expect(await readMcpAccess(fakeBucket(blobs, [DOMAIN]), scope, MB)).toBe("none");
+		expect(await readMcpAccess(fakeBucket(blobs, [ORG]), scope, MB)).toBe("none");
+		expect(await readMcpAccess(fakeBucket({ ...blobs, [ORG]: "{oops" }), scope, MB)).toBe("none");
+	});
+
+	it("reads each shared tier once when given a shared map", async () => {
+		const bucket = fakeBucket({
+			[MAILBOX]: settings(),
+			"mailboxes/b@example.com.json": settings(),
+			[ORG]: settings("draft"),
+		});
+		const shared = new Map();
+		await Promise.all([MB, "b@example.com"].map((id) => readMcpAccess(bucket, scope, id, shared)));
+		expect(bucket.get.mock.calls.filter(([key]) => key === ORG)).toHaveLength(1);
+	});
+
+	it("enforces a domain level on tool calls", async () => {
+		const { call, blobs, stub } = await connect({ mailboxes: { [MB]: settings() } });
+		blobs.set(DOMAIN, settings("organize"));
+		expect((await call("mark_email_read", { emailId: "e1", read: true })).isError).toBe(false);
+		blobs.set(DOMAIN, settings("none"));
+		expect((await call("mark_email_read", { emailId: "e1", read: true })).text).toContain("not found");
+		expect(stub.updateEmail).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -200,5 +268,9 @@ describe("mcpAccess in the settings blob", () => {
 		}
 		expect(preserveOwnedMailboxFields({ mcpAccess: "none" }, {}).mcpAccess).toBe("none");
 		expect(preserveOwnedMailboxFields({ mcpAccess: "none" }, { mcpAccess: "draft" }).mcpAccess).toBe("draft");
+	});
+
+	it("goes back to inheriting on an explicit null", () => {
+		expect("mcpAccess" in preserveOwnedMailboxFields({ mcpAccess: "none" }, { mcpAccess: null })).toBe(false);
 	});
 });

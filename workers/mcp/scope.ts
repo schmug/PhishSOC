@@ -24,10 +24,12 @@
  *     Default 20000.
  *
  * These are an upper limit for the whole server. Within it, each mailbox has
- * its own `mcpAccess` level, set in the app (see shared/mcp-access.ts).
+ * an `mcpAccess` level, set in the app on the mailbox, its domain or the org
+ * (see shared/mcp-access.ts).
  */
 
 import { stripHtmlToText } from "../lib/email-helpers";
+import { resolveTieredSetting, type TierReads } from "../lib/tiered-setting";
 import { Folders } from "../../shared/folders";
 import {
 	DEFAULT_MCP_ACCESS,
@@ -129,7 +131,22 @@ export function mcpAccessCeiling(scope: McpScope, mailboxId: string): McpAccess 
 	return canDraftIn(scope, mailboxId) ? "draft" : "read";
 }
 
-/** Level when the mailbox has none set. Listing it in `MCP_DRAFT_MAILBOXES` opts it into drafts. */
+/**
+ * The most the Worker variables allow for any mailbox on `domain`, or in the
+ * whole org when omitted. For the domain and org settings pages.
+ */
+export function mcpTierCeiling(scope: McpScope, domain?: string): McpAccess {
+	if (domain !== undefined && scope.allowedDomains !== null && !scope.allowedDomains.includes(domain)) {
+		return "none";
+	}
+	if (!scope.readOnly) return "full";
+	const canDraft = (scope.draftMailboxes ?? []).some(
+		(m) => canDraftIn(scope, m) && (domain === undefined || mailboxDomain(m) === domain),
+	);
+	return canDraft ? "draft" : "read";
+}
+
+/** Level when no settings tier sets one. Listing a mailbox in `MCP_DRAFT_MAILBOXES` opts it into drafts. */
 export function mcpAccessDefault(scope: McpScope, mailboxId: string): McpAccess {
 	const wanted =
 		scope.draftMailboxes !== null && canDraftIn(scope, mailboxId) ? "draft" : DEFAULT_MCP_ACCESS;
@@ -137,19 +154,40 @@ export function mcpAccessDefault(scope: McpScope, mailboxId: string): McpAccess 
 }
 
 /**
- * Effective level for a mailbox, given its stored settings blob. Fails closed:
- * a blob that isn't an object, or an unknown `mcpAccess` value, means no access.
+ * Level stored in one tier's settings blob, or null when the tier leaves it to
+ * the next one. Fails closed: a blob that isn't an object, or an unknown value,
+ * means no access.
  */
-export function effectiveMcpAccess(
+export function storedMcpAccess(blob: unknown): McpAccess | null {
+	if (!blob || typeof blob !== "object" || Array.isArray(blob)) return "none";
+	const stored = (blob as { mcpAccess?: unknown }).mcpAccess;
+	if (stored === undefined || stored === null) return null;
+	return isMcpAccess(stored) ? stored : "none";
+}
+
+/**
+ * Effective level for a mailbox: `mailbox > domain > org > default`, capped by
+ * the Worker variables. A tier that can't be read gives no access. Returns null
+ * when the mailbox doesn't exist.
+ */
+export async function readMcpAccess(
+	bucket: Pick<R2Bucket, "get">,
 	scope: McpScope,
 	mailboxId: string,
-	settings: unknown,
-): McpAccess {
-	if (!settings || typeof settings !== "object" || Array.isArray(settings)) return "none";
-	const stored = (settings as { mcpAccess?: unknown }).mcpAccess;
-	if (stored === undefined) return mcpAccessDefault(scope, mailboxId);
-	if (!isMcpAccess(stored)) return "none";
-	return minMcpAccess(stored, mcpAccessCeiling(scope, mailboxId));
+	/** Pass one map to share domain and org reads across mailboxes in a single call. */
+	tierReads?: TierReads<McpAccess>,
+): Promise<McpAccess | null> {
+	const resolved = await resolveTieredSetting<McpAccess>(
+		bucket,
+		mailboxId,
+		{ read: storedMcpAccess, onFailure: "none" },
+		tierReads,
+	);
+	if (!resolved) return null;
+	return minMcpAccess(
+		resolved.value ?? mcpAccessDefault(scope, mailboxId),
+		mcpAccessCeiling(scope, mailboxId),
+	);
 }
 
 /**

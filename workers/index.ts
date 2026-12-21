@@ -15,6 +15,7 @@ import { requireMailbox, type MailboxContext } from "./lib/mailbox";
 import {
 	resolveMailboxSettings,
 	stripDefaultEqual,
+	keepMcpAccess,
 	preserveOwnedMailboxFields,
 } from "./lib/mailbox-settings";
 import { getOrgSettings, putOrgSettings, clearOrgSettingsCache, orgSettingsKey, mergeOrgSettingsPut } from "./lib/org-settings";
@@ -22,7 +23,7 @@ import { OrgSettingsWrite } from "../shared/org-settings";
 import { getDomainSettings, putDomainSettings, domainFromMailboxId } from "./lib/domain-settings";
 import { DomainSettings } from "../shared/domain-settings";
 import { MailboxSettings, NewEmailWebhookSettings, SidecarSettings } from "../shared/mailbox-settings";
-import { mcpAccessCeiling, mcpAccessDefault, parseMcpScope } from "./mcp/scope";
+import { mcpAccessCeiling, mcpAccessDefault, mcpTierCeiling, parseMcpScope } from "./mcp/scope";
 import { runSecurityPipeline, type FinalVerdict } from "./security";
 import { resolveRelayPolicy } from "./lib/relay-policy";
 import { relayAfterVerdict } from "./lib/gateway-relay";
@@ -835,7 +836,10 @@ app.get("/api/v1/domains/:domain/stats", async (c) => {
 // is exposed at /api/v1/mailboxes/:mailboxId/settings/effective below.
 app.get("/api/v1/org/settings", async (c) => {
 	const settings = await getOrgSettings(c.env);
-	return c.json({ settings });
+	const scope = parseMcpScope(c.env);
+	// Lets the page show which mcpAccess levels the Worker's variables cap.
+	const mcp_access = { ceiling: mcpTierCeiling(scope), domains: scope.allowedDomains };
+	return c.json({ settings, mcp_access });
 });
 
 app.put("/api/v1/org/settings", async (c) => {
@@ -850,7 +854,7 @@ app.put("/api/v1/org/settings", async (c) => {
 	// shadow a future default change for every inheriting domain/mailbox.
 	const stripped = stripDefaultEqual(parsed.data);
 	const current = await getOrgSettings(c.env);
-	const merged = mergeOrgSettingsPut(current, stripped);
+	const merged = keepMcpAccess(current, mergeOrgSettingsPut(current, stripped));
 	const written = await putOrgSettings(c.env, merged);
 	return c.json({ settings: written });
 });
@@ -865,7 +869,8 @@ app.put("/api/v1/org/settings", async (c) => {
 app.get("/api/v1/domains/:domain/settings", async (c) => {
 	const domain = c.req.param("domain")!.toLowerCase();
 	const settings = await getDomainSettings(c.env, domain);
-	return c.json({ domain, settings });
+	const mcp_access = { ceiling: mcpTierCeiling(parseMcpScope(c.env), domain) };
+	return c.json({ domain, settings, mcp_access });
 });
 
 app.put("/api/v1/domains/:domain/settings", async (c) => {
@@ -895,7 +900,7 @@ app.put("/api/v1/domains/:domain/settings", async (c) => {
 	const currentDomain = await getDomainSettings(c.env, domain);
 	delete stripped.blocklist;
 	if (currentDomain.blocklist?.length) stripped.blocklist = currentDomain.blocklist;
-	const written = await putDomainSettings(c.env, domain, stripped);
+	const written = await putDomainSettings(c.env, domain, keepMcpAccess(currentDomain, stripped));
 	return c.json({ domain, settings: written });
 });
 

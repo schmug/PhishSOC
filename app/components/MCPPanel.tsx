@@ -118,8 +118,8 @@ export default function MCPPanel() {
 					</h4>
 					<p className="text-xs text-ink-3 leading-relaxed px-0.5">
 						What a client can do in a mailbox depends on its “Claude / MCP
-						access” level, under that mailbox's Settings. New mailboxes are
-						read-only.
+						access” level. Set it for the org, a domain or one mailbox, on its
+						settings page.
 					</p>
 					<div className="border border-line rounded-lg divide-y divide-line">
 						{TOOLS.map((tool) => (

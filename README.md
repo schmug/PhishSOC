@@ -169,7 +169,7 @@ Because a service token has no email identity, these clients see only mailboxes 
 
 ### Choosing what MCP clients can do
 
-Each mailbox has a **Claude / MCP access** level in its Settings. Every tool call checks it, and a change applies to the next call.
+Set a **Claude / MCP access** level for the whole org, a domain or a single mailbox, on its settings page. The most specific level wins (mailbox, then domain, then org), and a mailbox with none set anywhere is read-only. Every tool call checks the level, so a change applies to the next call.
 
 | Level | Allows |
 | --- | --- |
@@ -183,13 +183,13 @@ The level covers every MCP client that can reach the mailbox. Email is written b
 
 ### Limiting the whole server
 
-Four optional Worker variables set an upper limit that the per-mailbox levels cannot exceed. Set them under Worker → Settings → Variables & Secrets, or with `wrangler secret put`.
+Four optional Worker variables set an upper limit that the levels above cannot exceed. An open MCP connection keeps the limits it started with, so reconnect clients after changing one. Set them under Worker → Settings → Variables & Secrets, or with `wrangler secret put`.
 
 | Variable | Effect |
 | --- | --- |
 | `MCP_READ_ONLY` | `true` offers only `list_mailboxes`, `list_emails`, `get_email`, `get_thread` and `search_emails`. The draft, send, delete, move and mark-read tools are not registered. |
 | `MCP_ALLOWED_DOMAINS` | Comma-separated domains, e.g. `example.com`. `list_mailboxes` shows only mailboxes on those domains, and every tool refuses any other mailbox. Mailbox ACLs still apply on top. |
-| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
+| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level when no mailbox, domain or org level is set. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
 | `MCP_MAX_BODY_CHARS` | Maximum plain-text body length per message. Default `20000`. |
 
 For a client that should read one domain and only draft replies from one mailbox, set `MCP_READ_ONLY=true`, `MCP_ALLOWED_DOMAINS=example.com` and `MCP_DRAFT_MAILBOXES=support@example.com`. A person still sends each draft from the app.

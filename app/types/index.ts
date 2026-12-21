@@ -160,7 +160,7 @@ export interface MailboxSettings {
 	/** Leave this mailbox out of the /inbox All inboxes view. */
 	hideFromAllInboxes?: boolean;
 	/** What MCP clients may do in this mailbox; see `shared/mcp-access.ts`. */
-	mcpAccess?: McpAccess;
+	mcpAccess?: McpAccess | null;
 }
 
 export interface Mailbox {

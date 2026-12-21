@@ -1,22 +1,24 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
+import { z } from "zod";
+
 /**
  * What MCP clients (Claude, Cursor, ...) may do in one mailbox. Stored as
- * `mcpAccess` in the mailbox settings blob and enforced by
- * `workers/mcp/index.ts` on every tool call. Levels are ordered: each one
- * includes everything before it.
+ * `mcpAccess` in the mailbox, domain or org settings blob, resolved
+ * `mailbox > domain > org > default`, and enforced by `workers/mcp/index.ts`
+ * on every tool call. Levels are ordered: each one includes everything before it.
  */
 export const MCP_ACCESS_LEVELS = ["none", "read", "draft", "organize", "full"] as const;
 
 export type McpAccess = (typeof MCP_ACCESS_LEVELS)[number];
 
-/** Level for a mailbox whose owner has not chosen one. */
+/** Level when no settings tier has chosen one. */
 export const DEFAULT_MCP_ACCESS: McpAccess = "read";
 
 export const MCP_ACCESS_LABELS: Record<McpAccess, { label: string; description: string }> = {
 	none: {
 		label: "No access",
-		description: "MCP clients cannot see this mailbox at all.",
+		description: "MCP clients cannot see the mailbox at all.",
 	},
 	read: {
 		label: "Read",
@@ -37,6 +39,14 @@ export const MCP_ACCESS_LABELS: Record<McpAccess, { label: string; description: 
 			"Also send, permanently delete, and release quarantined mail. Risky sends still need your confirmation. A malicious email could try to steer the client into using these.",
 	},
 };
+
+/**
+ * Settings-blob field, shared by all three tiers. Absent = inherit, so explicit
+ * values are never stripped as defaults. `null` is only a write instruction: a
+ * settings PUT uses it to go back to inheriting, since leaving the key out
+ * keeps the stored level (see `keepMcpAccess` in workers/lib/mailbox-settings.ts).
+ */
+export const McpAccessField = z.enum(MCP_ACCESS_LEVELS).nullish();
 
 export function isMcpAccess(value: unknown): value is McpAccess {
 	return (MCP_ACCESS_LEVELS as readonly unknown[]).includes(value);

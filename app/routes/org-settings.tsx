@@ -25,6 +25,8 @@ import {
 	TEXT_MODELS,
 } from "shared/mailbox-settings";
 import type { NewEmailWebhookSettings } from "shared/mailbox-settings";
+import type { McpAccess } from "shared/mcp-access";
+import { McpAccessCard, inheritedMcpAccess } from "~/components/McpAccessCard";
 import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
@@ -45,6 +47,7 @@ interface OrgSettingsShape {
 	domains?: string[];
 	gateway?: { arcSealerDomain?: string; arcSelector?: string };
 	newEmailWebhook?: NewEmailWebhookSettings;
+	mcpAccess?: McpAccess | null;
 }
 
 /**
@@ -80,6 +83,8 @@ export default function OrgSettingsRoute() {
 	const [newEmailWebhook, setNewEmailWebhook] = useState<
 		NewEmailWebhookSettings | undefined
 	>(undefined);
+	// undefined = use the default; saved as null, which drops the stored level.
+	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
 	const [isSaving, setIsSaving] = useState(false);
 
 	useEffect(() => {
@@ -113,6 +118,7 @@ export default function OrgSettingsRoute() {
 		setArcSelector(s.gateway?.arcSelector ?? "");
 		// Absent key is the meaningful "inherit" state — load it through as-is.
 		setNewEmailWebhook(s.newEmailWebhook);
+		setMcpAccess(s.mcpAccess ?? undefined);
 		// availableModels intentionally omitted from deps — see settings.tsx
 		// for the rationale (re-running this effect would clobber edits).
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +185,7 @@ export default function OrgSettingsRoute() {
 			agentModel: resolvedModel || undefined,
 			security,
 			intel: nextIntel,
+			mcpAccess: mcpAccess ?? null,
 			injectionScannerModel: injectionScannerModel.trim() || undefined,
 			draftVerifierModel: draftVerifierModel.trim() || undefined,
 			classifierModel: classifierModel.trim() || undefined,
@@ -437,6 +444,15 @@ export default function OrgSettingsRoute() {
 						if (hubErrors) setHubErrors(validateHubConfig(next) ?? undefined);
 					}}
 					errors={hubErrors}
+				/>
+
+				<McpAccessCard
+					value={mcpAccess}
+					onChange={setMcpAccess}
+					tier="org"
+					inherited={inheritedMcpAccess()}
+					ceiling={data?.mcp_access?.ceiling}
+					allowedDomains={data?.mcp_access?.domains}
 				/>
 
 				{/* New mail webhook (#694) */}

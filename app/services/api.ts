@@ -27,6 +27,7 @@ import type {
 	UnifiedInboxResponse,
 } from "~/types";
 import type { BlockRule } from "shared/blocklist";
+import type { McpAccess } from "shared/mcp-access";
 
 /** The send fields a WebAuthn step-up binds its challenge to (#376). */
 export interface WebauthnStepUpRequest {
@@ -195,7 +196,10 @@ const api = {
 			"/api/v1/org/acl-overview",
 		),
 	getOrgSettings: () =>
-		get<{ settings: Record<string, unknown> }>("/api/v1/org/settings"),
+		get<{
+			settings: Record<string, unknown>;
+			mcp_access?: { ceiling: McpAccess; domains: string[] | null };
+		}>("/api/v1/org/settings"),
 	updateOrgSettings: (settings: unknown) =>
 		put<{ settings: Record<string, unknown> }>("/api/v1/org/settings", { settings }),
 	// Resolved (inheritance-applied) settings for a mailbox: mailbox > org > default.
@@ -208,7 +212,11 @@ const api = {
 	// Domain-level settings (#142). Sits between mailbox and org in the
 	// inheritance hierarchy. Same R2/ETag pattern as the org endpoints.
 	getDomainSettings: (domain: string) =>
-		get<{ domain: string; settings: Record<string, unknown> }>(
+		get<{
+			domain: string;
+			settings: Record<string, unknown>;
+			mcp_access?: { ceiling: McpAccess };
+		}>(
 			`/api/v1/domains/${encodeURIComponent(domain)}/settings`,
 		),
 	updateDomainSettings: (domain: string, settings: unknown) =>
