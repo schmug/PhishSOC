@@ -24,6 +24,7 @@ import { getDomainSettings, putDomainSettings, domainFromMailboxId } from "./lib
 import { DomainSettings } from "../shared/domain-settings";
 import { MailboxSettings, NewEmailWebhookSettings, SidecarSettings } from "../shared/mailbox-settings";
 import { mcpAccessCeiling, mcpAccessDefault, mcpTierCeiling, parseMcpScope } from "./mcp/scope";
+import { ClaudeTriggerSettings } from "../shared/claude-trigger";
 import { runSecurityPipeline, type FinalVerdict } from "./security";
 import { resolveRelayPolicy } from "./lib/relay-policy";
 import { relayAfterVerdict } from "./lib/gateway-relay";
@@ -34,6 +35,11 @@ import {
 	resolveWebhookSecretTarget,
 } from "./lib/new-email-notify";
 import { resolveNewEmailWebhook } from "./lib/new-email-webhook-policy";
+import {
+	dispatchClaudeTrigger,
+	fireClaudeTrigger,
+	resolveClaudeTriggerTarget,
+} from "./lib/claude-trigger";
 import { parseAuthResults } from "./security/auth";
 import { authenticatedSender } from "./security/sender-identity";
 import { runDeepScan } from "./intel/deep-scan";
@@ -972,6 +978,38 @@ app.post("/api/v1/new-email-webhook/test", async (c) => {
 		// before the message reaches a response body.
 		const detail = err instanceof Error ? err.message : String(err);
 		return c.json({ ok: false, stage: "delivery", error: redactTarget(detail, resolution.target) });
+	}
+});
+
+// "Start a test run" for the Claude trigger. Like the webhook test above, it takes the
+// unsaved block and reads the destination from the named secret, so the request
+// can't choose where the token goes. A success starts a real Claude run.
+app.post("/api/v1/claude-trigger/test", async (c) => {
+	const parsed = ClaudeTriggerSettings.safeParse(await c.req.json().catch(() => ({})));
+	if (!parsed.success) {
+		return c.json({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" });
+	}
+	if (!parsed.data.secretName) return c.json({ ok: false, error: "No secret name set." });
+
+	const resolution = resolveClaudeTriggerTarget(c.env, parsed.data.secretName);
+	if (!resolution.ok) return c.json({ ok: false, error: resolution.error });
+
+	try {
+		const result = await fireClaudeTrigger(resolution.target, { event: "test" });
+		if (result.ok) return c.json({ ok: true, sessionUrl: result.sessionUrl });
+		const hint =
+			result.status === 401
+				? " The token doesn't match this scheduled task."
+				: result.status === 400
+					? " The scheduled task may be paused."
+					: result.status === 429
+						? " The hourly limit for this scheduled task or account is used up."
+						: "";
+		return c.json({ ok: false, error: `Claude returned HTTP ${result.status}.${hint}` });
+	} catch (err) {
+		// Logged without detail in the response: a transport error can quote the request.
+		console.error("claude trigger test failed:", err instanceof Error ? err.name : "unknown");
+		return c.json({ ok: false, error: "Couldn't reach api.anthropic.com." });
 	}
 });
 
@@ -2066,26 +2104,38 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	// tightens the verdict (never downgrades). Enqueued via ctx.waitUntil
 	// so it doesn't block email receipt; failures are logged but don't
 	// propagate. Gated on the same `security.enabled` flag as the sync path.
+	let deepScan: Promise<string | null> | undefined;
 	if (securityVerdict) {
 		try {
 			const settings = (await resolveMailboxSettings(env, mailboxId)).security;
-			ctx.waitUntil(
-				runDeepScan({ env, mailboxId, emailId: messageId, thresholds: settings.thresholds })
-					.then(
-						(r) => {
-							if (r.added_score > 0) {
-								console.log(
-									`deep-scan ${messageId}: +${r.added_score} → ${r.final_action} (${r.reasons.slice(0, 3).join("; ")})`,
-								);
-							}
-						},
-						(e) => console.error("deep-scan failed:", (e as Error).message),
-					),
+			deepScan = runDeepScan({ env, mailboxId, emailId: messageId, thresholds: settings.thresholds }).then(
+				(r) => {
+					if (r.added_score > 0) {
+						console.log(
+							`deep-scan ${messageId}: +${r.added_score} → ${r.final_action} (${r.reasons.slice(0, 3).join("; ")})`,
+						);
+					}
+					return r.final_action;
+				},
+				(e) => {
+					console.error("deep-scan failed:", (e as Error).message);
+					return null;
+				},
 			);
+			ctx.waitUntil(deepScan);
 		} catch (e) {
 			console.error("deep-scan enqueue failed:", (e as Error).message);
 		}
 	}
+
+	// Start Claude, when this mailbox's settings say so. See claude-trigger.ts.
+	dispatchClaudeTrigger(env, ctx, stub, {
+		mailboxId,
+		emailId: messageId,
+		folder: finalFolder,
+		verdict: securityVerdict?.action ?? null,
+		deepScan,
+	});
 
 	// Async yaramail sidecar scan (issue #257). Fire-and-forget via
 	// ctx.waitUntil — one request per attachment. Only runs when the mailbox

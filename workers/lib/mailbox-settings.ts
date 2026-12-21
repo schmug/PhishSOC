@@ -550,6 +550,9 @@ function isDefaultEqual(key: string, value: unknown): boolean {
 			// the next read would quietly route the muted mailbox's mail to the
 			// wider channel. See `resolveNewEmailWebhook`.
 			return deepEqual(value, {});
+		case "claudeTrigger":
+			// Same three states as `newEmailWebhook`: never strip `{enabled:false}`.
+			return deepEqual(value, {});
 		case "gateway":
 			// Org-tier ARC sealer identity — strip only the empty object.
 			return deepEqual(value, {});

@@ -9,6 +9,7 @@ import {
 	NewEmailWebhookSettings,
 	SecuritySettings,
 } from "./mailbox-settings";
+import { ClaudeTriggerSettings } from "./claude-trigger";
 
 /**
  * Per-domain catch-all probe capture and harvest-alert settings (#423 epic).
@@ -129,6 +130,7 @@ export const DomainSettings = z
 		newEmailWebhook: NewEmailWebhookSettings.optional(),
 		/** Default for mailboxes on this domain; see shared/mcp-access.ts. */
 		mcpAccess: McpAccessField,
+		claudeTrigger: ClaudeTriggerSettings.optional(),
 		/** Sender block rules (spec 2026-09-27-sender-blocklist). Written ONLY by the /blocklist endpoints; general PUTs preserve it. */
 		blocklist: Blocklist.optional(),
 	})
