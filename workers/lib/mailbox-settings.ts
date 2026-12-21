@@ -12,6 +12,7 @@ import {
 } from "../../shared/mailbox-settings";
 
 export { YaraMailScannerSettings } from "../../shared/mailbox-settings";
+import type { McpAccess } from "../../shared/mcp-access";
 import type { OrgSettings } from "../../shared/org-settings";
 import { getOrgSettings } from "./org-settings";
 import type { DomainSettings } from "../../shared/domain-settings";
@@ -457,18 +458,28 @@ function normalizeSecurity(s: MailboxSecuritySettings): MailboxSecuritySettings 
  * Fields the general mailbox PUT must never write: `honeypot` (operator
  * provisioning, #24) and `blocklist` (owned by the /blocklist endpoints).
  * Persisted values win; incoming values are discarded.
- *
- * `mcpAccess` can be changed here, but a payload that leaves it out keeps the
- * stored level, so a client unaware of it can't reopen a mailbox set to "none".
  */
 export function preserveOwnedMailboxFields(existing: MailboxSettings, incoming: MailboxSettings): MailboxSettings {
 	const out: MailboxSettings = { ...incoming };
 	delete out.blocklist;
 	if (existing.honeypot) out.honeypot = existing.honeypot;
 	if (existing.blocklist?.length) out.blocklist = existing.blocklist;
-	if (out.mcpAccess === undefined && existing.mcpAccess !== undefined) {
-		out.mcpAccess = existing.mcpAccess;
-	}
+	return keepMcpAccess(existing, out);
+}
+
+/**
+ * Settle `mcpAccess` in a settings PUT, for any tier. A payload that leaves the
+ * key out keeps the stored level, so a client unaware of it can't reopen
+ * something set to "none". An explicit `null` removes the level (inherit).
+ */
+export function keepMcpAccess<T extends { mcpAccess?: McpAccess | null }>(
+	existing: { mcpAccess?: McpAccess | null },
+	incoming: T,
+): T {
+	const out = { ...incoming };
+	const level = incoming.mcpAccess === undefined ? existing.mcpAccess : incoming.mcpAccess;
+	if (level) out.mcpAccess = level;
+	else delete out.mcpAccess;
 	return out;
 }
 

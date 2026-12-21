@@ -1,6 +1,7 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
 import { Blocklist } from "./blocklist";
+import { McpAccessField } from "./mcp-access";
 import { z } from "zod";
 import {
   AutoDraftSettings,
@@ -69,6 +70,8 @@ export const OrgSettings = z
       .passthrough()
       .optional(),
     newEmailWebhook: NewEmailWebhookSettings.optional(),
+    /** Default for every mailbox; see shared/mcp-access.ts. */
+    mcpAccess: McpAccessField,
     /** Sender block rules (spec 2026-09-27-sender-blocklist). Written ONLY by the /blocklist endpoints; general PUTs preserve it. */
     blocklist: Blocklist.optional(),
   })

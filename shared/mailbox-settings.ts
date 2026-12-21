@@ -2,7 +2,7 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
 import { Blocklist } from "./blocklist";
-import { MCP_ACCESS_LEVELS } from "./mcp-access";
+import { McpAccessField } from "./mcp-access";
 import { z } from "zod";
 
 /**
@@ -265,7 +265,7 @@ export function parseSettingsLenient<T extends z.ZodTypeAny>(
     }
 
     // An unknown `mcpAccess` value becomes "none", not absent: absent means
-    // the default level, which still lets MCP clients read the mailbox.
+    // inherit, which can still let MCP clients read the mailbox.
     if ("mcpAccess" in rec && issues.some((i) => i.path[0] === "mcpAccess")) {
       salvaged.mcpAccess = "none";
       droppedLabels.push("mcpAccess(none)");
@@ -437,11 +437,8 @@ export const MailboxSettings = z.object({
   newEmailWebhook: NewEmailWebhookSettings.optional(),
   /** Leave this mailbox out of the unified All inboxes view (GET /api/v1/inbox). Mailbox tier only. */
   hideFromAllInboxes: z.boolean().optional(),
-  /**
-   * What MCP clients may do in this mailbox; see shared/mcp-access.ts. Mailbox
-   * tier only. Absent = the default level, so explicit values are never stripped.
-   */
-  mcpAccess: z.enum(MCP_ACCESS_LEVELS).optional(),
+  /** What MCP clients may do in this mailbox; see shared/mcp-access.ts. */
+  mcpAccess: McpAccessField,
   /** Sender block rules (spec 2026-09-27-sender-blocklist). Written ONLY by the /blocklist endpoints; general PUTs preserve it. */
   blocklist: Blocklist.optional(),
 }).passthrough();

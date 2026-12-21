@@ -26,7 +26,7 @@ import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
 } from "~/components/NewEmailWebhookCard";
-import { McpAccessCard } from "~/components/McpAccessCard";
+import { McpAccessCard, inheritedMcpAccess } from "~/components/McpAccessCard";
 import type { McpAccess } from "shared/mcp-access";
 import type { HubConfigSettings, SecuritySettings, YaraMailScannerSettings } from "~/types";
 import {
@@ -52,6 +52,7 @@ interface OrgSettingsShape {
 	classifierModel?: string;
 	security?: SecuritySettings;
 	intel?: { hub?: HubConfigSettings };
+	mcpAccess?: McpAccess | null;
 }
 
 type DomainSettingsShape = OrgSettingsShape;
@@ -179,8 +180,8 @@ export default function SettingsRoute() {
 		NewEmailWebhookSettings | undefined
 	>(undefined);
 
-	// What MCP clients may do here. undefined = never chosen: the server's
-	// default applies and the key is left out on save.
+	// What MCP clients may do here. undefined = inherit; saved as null, which
+	// tells the server to drop the stored level.
 	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
 
 	const [isSaving, setIsSaving] = useState(false);
@@ -206,7 +207,7 @@ export default function SettingsRoute() {
 
 		setDisplayName(mailbox.settings?.fromName || mailbox.name || "");
 		setHideFromAllInboxes(mailbox.settings?.hideFromAllInboxes === true);
-		setMcpAccess(mailbox.settings?.mcpAccess);
+		setMcpAccess(mailbox.settings?.mcpAccess ?? undefined);
 
 		// Inheritance fallback for the "no override" case: domain wins over
 		// org, matching the resolver's mailbox > domain > org > default chain.
@@ -417,7 +418,7 @@ export default function SettingsRoute() {
 			fromName: displayName,
 			// Explicit undefined overrides a stale `true` carried by the spread above.
 			hideFromAllInboxes: hideFromAllInboxes || undefined,
-			mcpAccess,
+			mcpAccess: mcpAccess ?? null,
 			agentSystemPrompt: promptOverride ? agentPrompt.trim() || undefined : undefined,
 			autoDraft: autoDraftOverride ? { enabled: autoDraftEnabled } : undefined,
 			agentModel: modelOverride ? resolvedModel || undefined : undefined,
@@ -566,7 +567,9 @@ export default function SettingsRoute() {
 				<McpAccessCard
 					value={mcpAccess}
 					onChange={setMcpAccess}
-					limits={mailbox.mcp_access}
+					tier="mailbox"
+					inherited={inheritedMcpAccess(domainSettings, orgSettings, mailbox.mcp_access?.default)}
+					ceiling={mailbox.mcp_access?.ceiling}
 				/>
 
 				{/* Passkeys — per-user step-up for risky sends (#376). */}

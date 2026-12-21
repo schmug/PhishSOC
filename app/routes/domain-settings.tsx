@@ -26,6 +26,8 @@ import {
 	TEXT_MODELS,
 } from "shared/mailbox-settings";
 import type { NewEmailWebhookSettings } from "shared/mailbox-settings";
+import type { McpAccess } from "shared/mcp-access";
+import { McpAccessCard, inheritedMcpAccess } from "~/components/McpAccessCard";
 import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
@@ -51,6 +53,7 @@ interface DomainSettingsShape {
 		actions?: { quarantine?: "relay" | "hold" | "drop" };
 	};
 	newEmailWebhook?: NewEmailWebhookSettings;
+	mcpAccess?: McpAccess | null;
 }
 
 function InheritanceBadge({
@@ -121,6 +124,8 @@ export default function DomainSettingsRoute() {
 	const [newEmailWebhook, setNewEmailWebhook] = useState<
 		NewEmailWebhookSettings | undefined
 	>(undefined);
+	// undefined = inherit; saved as null, which drops the stored level.
+	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
 	const [isSaving, setIsSaving] = useState(false);
 
 	// Initialise once per domain (same useRef pattern as the per-mailbox
@@ -160,6 +165,7 @@ export default function DomainSettingsRoute() {
 		setRelayActionQuarantine(s.relay?.actions?.quarantine ?? "hold");
 		// Absent key is the meaningful "inherit" state — load it through as-is.
 		setNewEmailWebhook(s.newEmailWebhook);
+		setMcpAccess(s.mcpAccess ?? undefined);
 
 		const m = s.agentModel ?? availableModels[0] ?? TEXT_MODELS[0];
 		if (availableModels.includes(m)) {
@@ -238,6 +244,7 @@ export default function DomainSettingsRoute() {
 			agentModel: resolvedModel || undefined,
 			security: securityOverride ? security : undefined,
 			intel: nextIntel,
+			mcpAccess: mcpAccess ?? null,
 			catchall_intel:
 				catchallIntelEnabled !== undefined
 					? {
@@ -412,6 +419,14 @@ export default function DomainSettingsRoute() {
 							</p>
 						</div>
 					</div>
+
+					<McpAccessCard
+						value={mcpAccess}
+						onChange={setMcpAccess}
+						tier="domain"
+						inherited={inheritedMcpAccess(undefined, orgSettings)}
+						ceiling={data?.mcp_access?.ceiling}
+					/>
 
 					{/* Security defaults */}
 					<div className="pp-card p-5">
