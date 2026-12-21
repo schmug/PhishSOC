@@ -11,6 +11,7 @@ import { Folders } from "../../shared/folders";
 import type { Env } from "../types";
 import { applyMigrations, mailboxMigrations } from "./migrations";
 import { attachmentObjectKey } from "../lib/attachments";
+import { reserveClaudeRun } from "../lib/claude-trigger";
 import { computeVerdictMix } from "../lib/dashboard-aggregation";
 import { summarizeCase } from "../lib/ai";
 import { dkimObservationCutoffIso } from "../dkim/posture";
@@ -698,6 +699,15 @@ export class MailboxDO extends DurableObject<Env> {
 	/** Retroactive block: file existing Inbox/Archive mail from `match` into `toFolder`. */
 	async moveEmailsFromSender(match: string, toFolder: string) {
 		return _moveEmailsFromSenderImpl(this.ctx.storage.sql as SqlLike, match, [Folders.INBOX, Folders.ARCHIVE], toFolder);
+	}
+
+	/** Count one Claude run against this mailbox's hourly cap; false when it is used up. */
+	async reserveClaudeRun(maxPerHour: number): Promise<boolean> {
+		const key = "claudeTriggerRuns";
+		const stored = (await this.ctx.storage.get<number[]>(key)) ?? [];
+		const { allowed, recent } = reserveClaudeRun(stored, maxPerHour, Date.now());
+		await this.ctx.storage.put(key, recent);
+		return allowed;
 	}
 
 	// ── API-sidecar mode (issue #31) ────────────────────────────────────

@@ -10,6 +10,7 @@ import {
   NewEmailWebhookSettings,
   SecuritySettings,
 } from "./mailbox-settings";
+import { ClaudeTriggerSettings } from "./claude-trigger";
 
 /**
  * Org-wide settings stored at R2 key `org/settings.json` (#106).
@@ -72,6 +73,7 @@ export const OrgSettings = z
     newEmailWebhook: NewEmailWebhookSettings.optional(),
     /** Default for every mailbox; see shared/mcp-access.ts. */
     mcpAccess: McpAccessField,
+    claudeTrigger: ClaudeTriggerSettings.optional(),
     /** Sender block rules (spec 2026-09-27-sender-blocklist). Written ONLY by the /blocklist endpoints; general PUTs preserve it. */
     blocklist: Blocklist.optional(),
   })

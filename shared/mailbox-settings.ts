@@ -4,6 +4,7 @@
 import { Blocklist } from "./blocklist";
 import { McpAccessField } from "./mcp-access";
 import { z } from "zod";
+import { ClaudeTriggerSettings } from "./claude-trigger";
 
 /**
  * Per-mailbox settings stored at R2 key `mailboxes/<mailboxId>.json`.
@@ -264,6 +265,13 @@ export function parseSettingsLenient<T extends z.ZodTypeAny>(
       droppedLabels.push("newEmailWebhook(muted)");
     }
 
+    // Same reasoning as `newEmailWebhook`: absent means "inherit", so an
+    // invalid block becomes an explicit off.
+    if ("claudeTrigger" in rec && issues.some((i) => i.path[0] === "claudeTrigger")) {
+      salvaged.claudeTrigger = { enabled: false };
+      droppedLabels.push("claudeTrigger(off)");
+    }
+
     // An unknown `mcpAccess` value becomes "none", not absent: absent means
     // inherit, which can still let MCP clients read the mailbox.
     if ("mcpAccess" in rec && issues.some((i) => i.path[0] === "mcpAccess")) {
@@ -435,6 +443,7 @@ export const MailboxSettings = z.object({
   honeypot: HoneypotSettings.optional(),
   sidecar: SidecarSettings.optional(),
   newEmailWebhook: NewEmailWebhookSettings.optional(),
+  claudeTrigger: ClaudeTriggerSettings.optional(),
   /** Leave this mailbox out of the unified All inboxes view (GET /api/v1/inbox). Mailbox tier only. */
   hideFromAllInboxes: z.boolean().optional(),
   /** What MCP clients may do in this mailbox; see shared/mcp-access.ts. */

@@ -226,6 +226,7 @@ Some settings reference a Worker secret **by name** so the value itself never la
 | `HUB_SECRET_` | Community hub client (`intel.hub`) | Hub API key | [`hub/`](../hub/) |
 | `FEED_SECRET_` | Credentialed intel feeds (`intel.feeds[].auth_secret`) | Feed API key, e.g. a CrowdSec Console blocklist key | — |
 | `NEW_EMAIL_WEBHOOK_` | Per-tier new-mail webhooks | Webhook URL, or a `{url, headers}` JSON envelope | See above |
+| `CLAUDE_TRIGGER_` | Starting a Claude scheduled task on new mail, per tier | JSON `{"url": "...", "token": "..."}` from the task's API trigger. Only `api.anthropic.com` fire URLs are accepted. | [`claude-trigger.md`](claude-trigger.md) |
 
 Rotate each with `wrangler secret put <NAME>`; the settings reference does not change.
 

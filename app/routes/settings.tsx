@@ -27,6 +27,8 @@ import {
 	isNewEmailWebhookValid,
 } from "~/components/NewEmailWebhookCard";
 import { McpAccessCard, inheritedMcpAccess } from "~/components/McpAccessCard";
+import { ClaudeTriggerCard, claudeTriggerError } from "~/components/ClaudeTriggerCard";
+import type { ClaudeTriggerSettings } from "shared/claude-trigger";
 import type { McpAccess } from "shared/mcp-access";
 import type { HubConfigSettings, SecuritySettings, YaraMailScannerSettings } from "~/types";
 import {
@@ -179,6 +181,7 @@ export default function SettingsRoute() {
 	const [newEmailWebhook, setNewEmailWebhook] = useState<
 		NewEmailWebhookSettings | undefined
 	>(undefined);
+	const [claudeTrigger, setClaudeTrigger] = useState<ClaudeTriggerSettings | undefined>(undefined);
 
 	// What MCP clients may do here. undefined = inherit; saved as null, which
 	// tells the server to drop the stored level.
@@ -352,6 +355,9 @@ export default function SettingsRoute() {
 			(mailbox.settings as { newEmailWebhook?: NewEmailWebhookSettings } | undefined)
 				?.newEmailWebhook,
 		);
+		setClaudeTrigger(
+			(mailbox.settings as { claudeTrigger?: ClaudeTriggerSettings } | undefined)?.claudeTrigger,
+		);
 
 		// availableModels intentionally omitted from deps — see commit
 		// message for the rationale (re-running this effect would clobber
@@ -396,6 +402,11 @@ export default function SettingsRoute() {
 			nextIntel = Object.keys(existingIntel).length > 0 ? existingIntel : undefined;
 		}
 
+		const triggerError = claudeTriggerError(claudeTrigger);
+		if (triggerError) {
+			feedback.error(triggerError);
+			return;
+		}
 		if (!isNewEmailWebhookValid(newEmailWebhook)) {
 			feedback.error(
 				`Webhook secret name must start with ${NEW_EMAIL_WEBHOOK_SECRET_PREFIX}`,
@@ -430,12 +441,14 @@ export default function SettingsRoute() {
 			yaramail_scanner: nextYaraScanner,
 			...(sidecar ? { sidecar } : {}),
 			...(newEmailWebhook ? { newEmailWebhook } : {}),
+			...(claudeTrigger ? { claudeTrigger } : {}),
 		};
 		if (!sidecar) delete (settings as Record<string, unknown>).sidecar;
 		// Inherit is expressed by omitting the key entirely — the spread of the
 		// persisted blob above would otherwise carry a stale block through.
 		if (!newEmailWebhook)
 			delete (settings as Record<string, unknown>).newEmailWebhook;
+		if (!claudeTrigger) delete (settings as Record<string, unknown>).claudeTrigger;
 		try {
 			await updateMailboxMutation.mutateAsync({ mailboxId, settings });
 			feedback.success("Settings saved!");
@@ -962,6 +975,12 @@ export default function SettingsRoute() {
 				<NewEmailWebhookCard
 					value={newEmailWebhook}
 					onChange={setNewEmailWebhook}
+					tier="mailbox"
+				/>
+
+				<ClaudeTriggerCard
+					value={claudeTrigger}
+					onChange={setClaudeTrigger}
 					tier="mailbox"
 				/>
 

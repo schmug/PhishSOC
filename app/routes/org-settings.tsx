@@ -31,6 +31,8 @@ import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
 } from "~/components/NewEmailWebhookCard";
+import { ClaudeTriggerCard, claudeTriggerError } from "~/components/ClaudeTriggerCard";
+import type { ClaudeTriggerSettings } from "shared/claude-trigger";
 
 const PROMPT_PLACEHOLDER = `You are an email assistant that helps manage this inbox. You read emails, draft replies, and help organize conversations.\n\nWrite like a real person. Short, direct, flowing prose. Plain text only.\n\n(Leave empty to use the full built-in default prompt)`;
 
@@ -48,6 +50,7 @@ interface OrgSettingsShape {
 	gateway?: { arcSealerDomain?: string; arcSelector?: string };
 	newEmailWebhook?: NewEmailWebhookSettings;
 	mcpAccess?: McpAccess | null;
+	claudeTrigger?: ClaudeTriggerSettings;
 }
 
 /**
@@ -85,6 +88,7 @@ export default function OrgSettingsRoute() {
 	>(undefined);
 	// undefined = use the default; saved as null, which drops the stored level.
 	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
+	const [claudeTrigger, setClaudeTrigger] = useState<ClaudeTriggerSettings | undefined>(undefined);
 	const [isSaving, setIsSaving] = useState(false);
 
 	useEffect(() => {
@@ -119,6 +123,7 @@ export default function OrgSettingsRoute() {
 		// Absent key is the meaningful "inherit" state — load it through as-is.
 		setNewEmailWebhook(s.newEmailWebhook);
 		setMcpAccess(s.mcpAccess ?? undefined);
+		setClaudeTrigger(s.claudeTrigger);
 		// availableModels intentionally omitted from deps — see settings.tsx
 		// for the rationale (re-running this effect would clobber edits).
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,6 +158,11 @@ export default function OrgSettingsRoute() {
 			return;
 		}
 
+		const triggerError = claudeTriggerError(claudeTrigger);
+		if (triggerError) {
+			feedback.error(triggerError);
+			return;
+		}
 		if (!isNewEmailWebhookValid(newEmailWebhook)) {
 			feedback.error(
 				`Webhook secret name must start with ${NEW_EMAIL_WEBHOOK_SECRET_PREFIX}`,
@@ -205,6 +215,8 @@ export default function OrgSettingsRoute() {
 		} else {
 			delete settings.newEmailWebhook;
 		}
+		if (claudeTrigger) settings.claudeTrigger = claudeTrigger;
+		else delete settings.claudeTrigger;
 
 		setIsSaving(true);
 		try {
@@ -459,6 +471,12 @@ export default function OrgSettingsRoute() {
 				<NewEmailWebhookCard
 					value={newEmailWebhook}
 					onChange={setNewEmailWebhook}
+					tier="org"
+				/>
+
+				<ClaudeTriggerCard
+					value={claudeTrigger}
+					onChange={setClaudeTrigger}
 					tier="org"
 				/>
 

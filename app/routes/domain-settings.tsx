@@ -32,6 +32,8 @@ import {
 	NewEmailWebhookCard,
 	isNewEmailWebhookValid,
 } from "~/components/NewEmailWebhookCard";
+import { ClaudeTriggerCard, claudeTriggerError } from "~/components/ClaudeTriggerCard";
+import type { ClaudeTriggerSettings } from "shared/claude-trigger";
 
 const PROMPT_PLACEHOLDER = `(Leave empty to inherit from org-wide /settings)`;
 
@@ -54,6 +56,7 @@ interface DomainSettingsShape {
 	};
 	newEmailWebhook?: NewEmailWebhookSettings;
 	mcpAccess?: McpAccess | null;
+	claudeTrigger?: ClaudeTriggerSettings;
 }
 
 function InheritanceBadge({
@@ -126,6 +129,7 @@ export default function DomainSettingsRoute() {
 	>(undefined);
 	// undefined = inherit; saved as null, which drops the stored level.
 	const [mcpAccess, setMcpAccess] = useState<McpAccess | undefined>(undefined);
+	const [claudeTrigger, setClaudeTrigger] = useState<ClaudeTriggerSettings | undefined>(undefined);
 	const [isSaving, setIsSaving] = useState(false);
 
 	// Initialise once per domain (same useRef pattern as the per-mailbox
@@ -166,6 +170,7 @@ export default function DomainSettingsRoute() {
 		// Absent key is the meaningful "inherit" state — load it through as-is.
 		setNewEmailWebhook(s.newEmailWebhook);
 		setMcpAccess(s.mcpAccess ?? undefined);
+		setClaudeTrigger(s.claudeTrigger);
 
 		const m = s.agentModel ?? availableModels[0] ?? TEXT_MODELS[0];
 		if (availableModels.includes(m)) {
@@ -211,6 +216,11 @@ export default function DomainSettingsRoute() {
 			}
 		}
 
+		const triggerError = claudeTriggerError(claudeTrigger);
+		if (triggerError) {
+			feedback.error(triggerError);
+			return;
+		}
 		if (!isNewEmailWebhookValid(newEmailWebhook)) {
 			feedback.error(
 				`Webhook secret name must start with ${NEW_EMAIL_WEBHOOK_SECRET_PREFIX}`,
@@ -280,6 +290,8 @@ export default function DomainSettingsRoute() {
 		} else {
 			delete settings.newEmailWebhook;
 		}
+		if (claudeTrigger) settings.claudeTrigger = claudeTrigger;
+		else delete settings.claudeTrigger;
 
 		setIsSaving(true);
 		try {
@@ -678,6 +690,12 @@ export default function DomainSettingsRoute() {
 					<NewEmailWebhookCard
 						value={newEmailWebhook}
 						onChange={setNewEmailWebhook}
+						tier="domain"
+					/>
+
+					<ClaudeTriggerCard
+						value={claudeTrigger}
+						onChange={setClaudeTrigger}
 						tier="domain"
 					/>
 

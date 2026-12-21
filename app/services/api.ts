@@ -355,6 +355,13 @@ const api = {
 			body,
 		),
 
+	// Starts a real Claude run. A failed test is a result, not an ApiError.
+	testClaudeTrigger: (body: { secretName: string }) =>
+		post<{ ok: boolean; sessionUrl?: string | null; error?: string }>(
+			"/api/v1/claude-trigger/test",
+			body,
+		),
+
 	// AI — Workers AI text-generation model list (#64). Worker
 	// read-through caches against KV with a static fallback, so this
 	// endpoint always resolves to a usable list.

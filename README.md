@@ -152,6 +152,8 @@ The MCP server is served over Streamable HTTP at `https://<your-host>/mcp`, behi
 
 Claude signs in as you, so it reaches the mailboxes you can open. How long that sign-in lasts is set by **Grant session duration** in the Managed OAuth settings.
 
+To have new mail start Claude by itself, see [docs/claude-trigger.md](docs/claude-trigger.md).
+
 ### Clients that use a service token
 
 1. In Cloudflare Zero Trust, create a **service token** (Access → Service Auth) and add a policy with the **Service Auth** action that includes that token on the PhishSOC Access application.
