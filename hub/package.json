@@ -13,7 +13,7 @@
 		"db:migrate:remote": "wrangler d1 migrations apply ais-hub --remote"
 	},
 	"dependencies": {
-		"hono": "^4.13.23",
+		"hono": "^5.0.5",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
