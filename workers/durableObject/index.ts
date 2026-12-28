@@ -2553,8 +2553,8 @@ export class MailboxDO extends DurableObject<Env> {
 		return _listPushDevicesImpl(this.ctx.storage.sql as SqlLike, Date.now());
 	}
 
-	async refreshPushDevices(email: string, groups: string[]) {
-		_refreshPushDevicesImpl(this.ctx.storage.sql as SqlLike, email, groups, Date.now());
+	async refreshPushDevices(email: string, groups: string[], endpoint: string | null) {
+		_refreshPushDevicesImpl(this.ctx.storage.sql as SqlLike, email, groups, endpoint, Date.now());
 	}
 
 	async deletePushDevice(endpoint: string) {

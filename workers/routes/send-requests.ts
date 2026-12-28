@@ -57,7 +57,7 @@ sendRequestRoutes.get("/send-requests", async (c) => {
 sendRequestRoutes.get("/send-requests/:requestId", async (c) => {
 	const email = getAccessIdentity(c)?.email;
 	if (email) {
-		await c.var.mailboxStub.refreshPushDevices(email, callerGroupsFromJwt(c.req.header("cf-access-jwt-assertion")));
+		await c.var.mailboxStub.refreshPushDevices(email, callerGroupsFromJwt(c.req.header("cf-access-jwt-assertion")), null);
 	}
 	const mailboxId = c.req.param("mailboxId" as never) as string;
 	const request = await c.var.mailboxStub.getSendRequest(c.req.param("requestId"));

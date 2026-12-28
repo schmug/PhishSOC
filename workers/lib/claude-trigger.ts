@@ -200,9 +200,8 @@ export function reserveClaudeRun(
 	return { allowed: true, recent: [...kept, now] };
 }
 
-export interface ClaudeTriggerMail {
-	mailboxId: string;
-	emailId: string;
+/** What the pipeline knows about a message when `receiveEmail` hands it on. */
+export interface ReceivedMail {
 	/** Folder after the synchronous verdict. */
 	folder: string;
 	verdict: string | null;
@@ -213,8 +212,19 @@ export interface ClaudeTriggerMail {
 	deepScan?: Promise<string | null>;
 }
 
-async function finalVerdict(mail: ClaudeTriggerMail): Promise<{ folder: string; verdict: string | null }> {
-	const sync = { folder: mail.folder, verdict: mail.verdict };
+export interface ClaudeTriggerMail extends ReceivedMail {
+	mailboxId: string;
+	emailId: string;
+}
+
+/**
+ * Folder and verdict once the deep scan is done, or after 15 seconds.
+ * `scanned` is false when the scan failed or was still running by then.
+ */
+export async function finalVerdict(
+	mail: ReceivedMail,
+): Promise<{ folder: string; verdict: string | null; scanned: boolean }> {
+	const sync = { folder: mail.folder, verdict: mail.verdict, scanned: true };
 	if (!mail.deepScan) return sync;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeout = new Promise<null>((resolve) => {
@@ -222,10 +232,12 @@ async function finalVerdict(mail: ClaudeTriggerMail): Promise<{ folder: string; 
 	});
 	const action = await Promise.race([mail.deepScan.catch(() => null), timeout]);
 	clearTimeout(timer);
-	if (!action || action === "unchanged") return sync;
+	if (!action) return { ...sync, scanned: false };
+	if (action === "unchanged") return sync;
 	return {
 		folder: action === "quarantine" || action === "block" ? Folders.QUARANTINE : mail.folder,
 		verdict: action,
+		scanned: true,
 	};
 }
 

@@ -242,9 +242,14 @@ const api = {
 		post<void>(`/api/v1/mailboxes/${mailboxId}/emails`, email, confirmOpts(confirmationToken)),
 	// Push notifications on this person's devices
 	getPush: (mailboxId: string) =>
-		get<{ publicKey: string | null; endpoints: string[] }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`),
-	enablePush: (mailboxId: string, subscription: PushSubscriptionJSON) =>
-		post<{ status: "on" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`, subscription),
+		get<{ publicKey: string | null; endpoints: string[]; newMail: string[] }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`),
+	enablePush: (mailboxId: string, subscription: PushSubscriptionJSON, { newMail, quiet }: { newMail: boolean; quiet?: boolean }) =>
+		post<{ status: "on" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push${quiet ? "?quiet=1" : ""}`, {
+			...subscription,
+			newMail,
+		}),
+	pushSeen: (mailboxId: string, endpoint: string) =>
+		post<{ status: "ok" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push/seen`, { endpoint }),
 	disablePush: (mailboxId: string, endpoint: string) =>
 		del<{ status: "off" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`, { endpoint }),
 	listSendRequests: (mailboxId: string, opts?: { signal?: AbortSignal }) =>

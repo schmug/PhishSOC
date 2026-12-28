@@ -53,6 +53,7 @@ import { mailboxBlocklistRoutes, orgBlocklistRoutes, domainBlocklistRoutes } fro
 import { safeMatchBlocklist, type ReceiveBlocked } from "./security/blocklist";
 import { sanitizeRejectReason } from "../shared/blocklist";
 import { sendEmailRoutes } from "./routes/send-email";
+import { pushNewMail } from "./lib/push-notify";
 import { pushRoutes } from "./routes/push";
 import { sendRequestRoutes } from "./routes/send-requests";
 import { unifiedInboxRoutes } from "./routes/unified-inbox";
@@ -2133,14 +2134,23 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 		}
 	}
 
-	// Start Claude, when this mailbox's settings say so. See claude-trigger.ts.
-	dispatchClaudeTrigger(env, ctx, stub, {
+	const received = {
 		mailboxId,
 		emailId: messageId,
 		folder: finalFolder,
 		verdict: securityVerdict?.action ?? null,
 		deepScan,
-	});
+	};
+	// Start Claude, when this mailbox's settings say so. See claude-trigger.ts.
+	dispatchClaudeTrigger(env, ctx, stub, received);
+	// Phones and browsers that asked for new mail. See push-notify.ts.
+	ctx.waitUntil(
+		pushNewMail(env, stub, {
+			...received,
+			sender: parsedEmail.from?.address || "",
+			subject: parsedEmail.subject || "",
+		}),
+	);
 
 	// Async yaramail sidecar scan (issue #257). Fire-and-forget via
 	// ctx.waitUntil — one request per attachment. Only runs when the mailbox
