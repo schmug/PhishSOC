@@ -250,3 +250,20 @@ CLAUDE.md entry is the spec for that update.
 
 Origin: Issue #403 (2026-06-01). Six duplicate PRs had to be closed; five surviving
 PRs were rebased and merged one-by-one through a manual merge train.
+
+### The PR routine may merge only what `scripts/merge-gate.mjs` passes
+
+The "phishsoc single pr" routine reads each `claude/*` PR and may merge it
+without a person only when the gate passes. Merging to `main` deploys, so the
+gate fails closed: `LOW_RISK` in that script names the files a routine may
+merge (most docs, most tests, display-only app screens), `RISKY` wins over it,
+and a file neither names is risky.
+
+- Run the gate from a checkout of `main`, never from the PR's branch.
+- Never widen `LOW_RISK` or shrink `RISKY` to get a PR through. The script is
+  itself a risky file, so a person merges every change to it.
+- When a file starts to render mail, send mail, sign people in or change
+  access, add it to `RISKY` in the same PR.
+
+Origin: 2026-12-28. The routine depended on two skills and a denylist that did
+not exist, so it could never merge anything. Schmug asked for low-risk merges.
