@@ -29,8 +29,8 @@
 	},
 	"dependencies": {
 		"@ai-sdk/react": "^4.0.177",
-		"@cloudflare/ai-chat": "^0.12.2",
-		"@cloudflare/kumo": "^1.19.0",
+		"@cloudflare/ai-chat": "^0.13.0",
+		"@cloudflare/kumo": "^2.22.0",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/sdk": "1.32.2",
 		"@modelcontextprotocol/server": "2.4.0",
@@ -108,9 +108,9 @@
 		}
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "1.43.1",
-		"@cloudflare/vitest-pool-workers": "^0.22.0",
-		"@cloudflare/workers-types": "^4.20260702.1",
+		"@cloudflare/vite-plugin": "2.2.3",
+		"@cloudflare/vitest-pool-workers": "^0.23.0",
+		"@cloudflare/workers-types": "^5.20261223.1",
 		"@react-router/dev": "^7.18.5",
 		"@tailwindcss/vite": "^4.3.3",
 		"@testing-library/jest-dom": "^7.0.1",
@@ -127,6 +127,6 @@
 		"vite": "^8.3.8",
 		"vite-tsconfig-paths": "^6.1.1",
 		"vitest": "^4.1.12",
-		"wrangler": "~4.107.1"
+		"wrangler": "~4.177.0"
 	}
 }
