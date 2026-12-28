@@ -50,6 +50,13 @@ import {
 	type CachedOutboundVerdict,
 } from "./send-risk-llm-cache";
 import {
+	_deletePushDeviceImpl,
+	_listPushDevicesImpl,
+	_refreshPushDevicesImpl,
+	_savePushDeviceImpl,
+	type PushDevice,
+} from "./push-subscriptions";
+import {
 	_countPendingSendRequestsImpl,
 	_createSendRequestImpl,
 	_decideSendRequestImpl,
@@ -2534,6 +2541,24 @@ export class MailboxDO extends DurableObject<Env> {
 		if (_getSendRequestImpl(sql, id)?.status !== "pending") return false;
 		await this.createEmail(Folders.DRAFT, draft, []);
 		return _decideSendRequestImpl(sql, id, { status: "edited", by }, Date.now());
+	}
+
+	// ── Push notifications ───────────────────────────────────────────
+
+	async savePushDevice(device: PushDevice) {
+		_savePushDeviceImpl(this.ctx.storage.sql as SqlLike, device, Date.now());
+	}
+
+	async listPushDevices() {
+		return _listPushDevicesImpl(this.ctx.storage.sql as SqlLike, Date.now());
+	}
+
+	async refreshPushDevices(email: string, groups: string[]) {
+		_refreshPushDevicesImpl(this.ctx.storage.sql as SqlLike, email, groups, Date.now());
+	}
+
+	async deletePushDevice(endpoint: string) {
+		_deletePushDeviceImpl(this.ctx.storage.sql as SqlLike, endpoint);
 	}
 
 	/** List RUF records, optionally filtered by domain. Newest first, max 200. */

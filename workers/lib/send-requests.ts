@@ -26,6 +26,7 @@ import {
 } from "./email-helpers";
 import { resolveMailboxSettings } from "./mailbox-settings";
 import { dispatchSendRequestNotification } from "./new-email-notify";
+import { pushSendRequest } from "./push-notify";
 import { resolveNewEmailWebhook } from "./new-email-webhook-policy";
 import type { EmailFull } from "./schemas";
 import type { AlertExecutionContext } from "./security-alert";
@@ -197,18 +198,21 @@ export async function requestSend(
 			: { error: created.error };
 	}
 
+	// Not Bcc: people who can't open the mailbox may read the webhook's channel.
+	const to = [...list(input.to), ...list(input.cc)];
 	dispatchSendRequestNotification(
 		env,
 		ctx,
 		{
 			mailboxId,
 			requestId: id,
-			// Not Bcc: people who can't open the mailbox may read this channel.
-			to: [...list(input.to), ...list(input.cc)],
+			to,
 			url: sendRequestUrl(env, mailboxId, id),
 		},
 		resolveNewEmailWebhook(settings),
 	);
+	const pushed = pushSendRequest(env, stub, { mailboxId, requestId: id, to });
+	ctx?.waitUntil(pushed);
 	return pendingResult(env, mailboxId, id, created.expiresAt);
 }
 

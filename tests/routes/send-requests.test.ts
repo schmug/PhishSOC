@@ -33,6 +33,7 @@ vi.mock("../../workers/lib/ai", async (orig) => ({
 import { verifyDraft } from "../../workers/lib/ai";
 import { sendEmail } from "../../workers/email-sender";
 import { mailboxMigrations } from "../../workers/durableObject/migrations";
+import type { PushDevice } from "../../workers/durableObject/push-subscriptions";
 import * as impl from "../../workers/durableObject/send-requests";
 import type { SqlLike } from "../../workers/durableObject/catchall-intel";
 import type { AccessIdentity } from "../../workers/lib/access-identity";
@@ -54,6 +55,7 @@ function makeWorld(access = "full", vars: Record<string, string> = {}) {
 		exec: <T,>(q: string, ...p: unknown[]) => db.prepare(q).all(...(p as never[])) as T[],
 	};
 	const swept = () => (impl._sweepSendRequestsImpl(sql, Date.now()), sql);
+	const devices: PushDevice[] = [];
 	const jtis = new Set<string>();
 	const rows: Array<{ folder: string; email: Record<string, unknown>; attachments: unknown[] }> = [];
 	const stub = {
@@ -66,6 +68,9 @@ function makeWorld(access = "full", vars: Record<string, string> = {}) {
 			impl._decideSendRequestImpl(swept(), id, d, Date.now()),
 		finishSendRequest: async (id: string, r: Parameters<typeof impl._finishSendRequestImpl>[2]) =>
 			impl._finishSendRequestImpl(sql, id, r),
+		refreshPushDevices: async () => {},
+		listPushDevices: async () => devices,
+		deletePushDevice: async (endpoint: string) => void devices.splice(devices.findIndex((d) => d.endpoint === endpoint), 1),
 		checkSendRateLimit: async () => null,
 		consumeJti: async (j: string) => !jtis.has(j) && !!jtis.add(j),
 		getSendContext: async () => ({ recipients: [], domainSendCounts: {}, knownDomains: [], originalVerdict: null, original: null }),
@@ -153,7 +158,12 @@ function makeWorld(access = "full", vars: Record<string, string> = {}) {
 		const payloadHash = await computePayloadHash(m.to, m.subject, m.body, m.files ?? [], m.cc);
 		return signConfirmationToken({ tier, mailboxId: MB, payloadHash, jti }, SECRET);
 	};
-	return { db, env, mcp, http, post, mint, rows, r2, stub };
+	return { db, env, mcp, http, post, mint, rows, r2, stub, devices };
+}
+
+async function makeVapid() {
+	const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"])) as CryptoKeyPair;
+	return { publicKey: "k", privateJwk: await crypto.subtle.exportKey("jwk", pair.privateKey) };
 }
 
 const MAIL = { to: "creator@else.org", subject: "Hello", bodyHtml: "<p>Hi, I made a game.</p>" };
@@ -252,6 +262,27 @@ describe("asking to send", () => {
 		const w = makeWorld();
 		await w.mcp("send_email", { ...MAIL, bcc: "quiet@else.org" });
 		expect(String(hook.mock.calls[0][1]!.body)).not.toContain("quiet");
+	});
+
+	it("pushes to the mailbox's devices, drops one that is gone, and skips one whose person lost access", async () => {
+		const w = makeWorld();
+		const keys = { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" };
+		const device = (path: string, email = "owner@example.com") => ({ endpoint: `https://web.push.apple.com/${path}`, ...keys, email, groups: [] });
+		w.devices.push(device("phone"), device("old"), device("left", "former@example.com"));
+		const settingsGet = w.env.BUCKET.get;
+		w.env.BUCKET.get = (async (k: string) =>
+			k === `mailboxes-acl/${MB}.json`
+				? { json: async () => ({ owner: "owner@example.com", members: ["owner@example.com"] }) }
+				: k === "org/web-push-vapid.json"
+					? { json: async () => vapid }
+					: settingsGet(k)) as never;
+		const vapid = await makeVapid();
+		hook.mockImplementation(async (url) => new Response(null, { status: new URL(String(url)).pathname === "/old" ? 410 : 201 }));
+		await w.mcp("send_email", MAIL);
+		await vi.waitFor(() => expect(w.devices.map((d) => new URL(d.endpoint).pathname)).toEqual(["/phone", "/left"]));
+		const pushed = hook.mock.calls.map(([url]) => new URL(String(url))).filter((u) => u.hostname === "web.push.apple.com");
+		expect(pushed.map((u) => u.pathname).sort()).toEqual(["/old", "/phone"]);
+		hook.mockImplementation(async () => new Response("ok"));
 	});
 
 	it("takes only plain text where the operator limits drafts to it", async () => {

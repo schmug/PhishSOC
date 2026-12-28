@@ -800,7 +800,22 @@ export const mailboxMigrations: Migration[] = [
             );
             CREATE INDEX IF NOT EXISTS idx_send_requests_status ON send_requests(status, created_at);
         `,
+	},	{
+		// Devices that get push notifications from this mailbox. `endpoint` lets
+		// anyone holding it and the push key reach the device: never log it.
+		name: "39_push_subscriptions",
+		sql: `
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                endpoint TEXT PRIMARY KEY,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
+                email TEXT NOT NULL,
+                access_groups TEXT NOT NULL,
+                seen_at INTEGER NOT NULL
+            );
+        `,
 	},
+
 ];
 
 /**

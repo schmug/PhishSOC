@@ -1,6 +1,7 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
 import { Link, useParams } from "react-router";
+import { PushCard } from "~/components/PushCard";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { SEND_REQUEST_STATUS, recipientList } from "~/lib/send-request-status";
 import { useSendRequests } from "~/queries/send-requests";
@@ -18,6 +19,9 @@ export default function SendRequestsRoute() {
 				Emails an AI client wrote and asked to send from this mailbox. Nothing goes out until you
 				approve it. A request expires after 72 hours.
 			</p>
+			<div className="mb-6">
+				<PushCard mailboxId={mailboxId} />
+			</div>
 			{isLoading || isError || requests.length === 0 ? (
 				<div className={`pp-card p-10 text-center text-[13px] ${isError ? "text-danger" : "text-ink-3"}`}>
 					{isLoading ? "Loading…" : isError ? "Failed to load send requests" : "None"}
