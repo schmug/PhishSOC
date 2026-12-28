@@ -24,6 +24,7 @@ import type {
 	HubSharingGroupsResponse,
 	Mailbox,
 	OrgOverview,
+	SendRequest,
 	UnifiedInboxResponse,
 } from "~/types";
 import type { BlockRule } from "shared/blocklist";
@@ -123,6 +124,10 @@ function post<T>(
 		...(opts?.headers ? { headers: opts.headers } : {}),
 		body: body != null ? JSON.stringify(body) : undefined,
 	});
+}
+
+function sendRequestsBase(mailboxId: string) {
+	return `/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/send-requests`;
 }
 
 /** x-confirmation-token header opts for a step-up–gated send (#285). */
@@ -235,6 +240,20 @@ const api = {
 		),
 	sendEmail: (mailboxId: string, email: unknown, confirmationToken?: string) =>
 		post<void>(`/api/v1/mailboxes/${mailboxId}/emails`, email, confirmOpts(confirmationToken)),
+	listSendRequests: (mailboxId: string, opts?: { signal?: AbortSignal }) =>
+		get<{ requests: SendRequest[] }>(sendRequestsBase(mailboxId), { signal: opts?.signal }),
+	getSendRequest: (mailboxId: string, id: string, opts?: { signal?: AbortSignal }) =>
+		get<{ request: SendRequest }>(`${sendRequestsBase(mailboxId)}/${encodeURIComponent(id)}`, { signal: opts?.signal }),
+	approveSendRequest: (mailboxId: string, id: string, confirmationToken: string) =>
+		post<{ status: "sent"; emailId: string }>(
+			`${sendRequestsBase(mailboxId)}/${encodeURIComponent(id)}/approve`,
+			undefined,
+			confirmOpts(confirmationToken),
+		),
+	denySendRequest: (mailboxId: string, id: string, reason?: string) =>
+		post<{ status: "denied" }>(`${sendRequestsBase(mailboxId)}/${encodeURIComponent(id)}/deny`, { reason }),
+	editSendRequest: (mailboxId: string, id: string) =>
+		post<{ status: "edited"; draftId: string }>(`${sendRequestsBase(mailboxId)}/${encodeURIComponent(id)}/edit`),
 	getEmail: (mailboxId: string, id: string, opts?: { signal?: AbortSignal }) =>
 		get<Email>(`/api/v1/mailboxes/${mailboxId}/emails/${id}`, { signal: opts?.signal }),
 	updateEmail: (mailboxId: string, id: string, data: unknown) =>

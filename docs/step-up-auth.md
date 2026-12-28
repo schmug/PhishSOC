@@ -374,7 +374,57 @@ AAGUID matching only.
 
 ---
 
+## 9. Send requests from MCP clients (#790)
+
+An MCP client can't do a step-up, so it can't send mail that needs one. It asks
+instead, and a person decides.
+
+1. **Ask.** `send_email` and `send_reply` store the exact message in the mailbox DO
+   (`send_requests`, migration 38) and return `pending_approval`, a `requestId` and an
+   `approvalUrl`. Nothing is sent. With "Full access" this covers every send the gate
+   puts at Tier 1 or above. With "Read and draft" or "organize" it covers every send.
+2. **Notify.** The mailbox's new-mail webhook gets one message with the mailbox, the
+   To and Cc addresses and the link. It never has the subject, the body or Bcc. The bell in the app
+   shows the count too. With `format: "json"` the payload is
+   `{ event: "send_request", mailboxId, requestId, to, url }`.
+3. **Decide**, at `/mailbox/:mailboxId/send-requests/:requestId`:
+   - **Approve** runs the normal step-up on the stored message, then sends it.
+   - **Deny** takes an optional reason, which the client can read.
+   - **Edit as a draft** saves it to Drafts as agent-written and closes the request.
+     Not offered with attachments, because the composer can't send them.
+4. **Result.** `get_send_request` (read access) returns `pending`, `sending`, `sent`,
+   `denied`, `edited`, `expired` or `failed`.
+
+What the server enforces:
+
+- **What you read is what goes out.** The stored HTML may hold only simple tags
+  (`workers/lib/send-request-body.ts`). Images, style blocks, comments, hidden text and
+  links that aren't plain `https`, `http` or `mailto` addresses are refused, so the page
+  shows all of the message and every link.
+- **Asking twice makes one request.** A repeat of a pending request, file contents
+  included, returns the first one.
+- **Only a person decides.** Approve, deny and edit need an interactive Access identity
+  (an email claim) on top of the mailbox ACL. No MCP tool reaches them.
+- **Always a step-up.** Approval needs a confirmation token at every tier, 0 included.
+  The token is bound to the hash of the stored message.
+- **Risk is checked again** at approval. If the tier went up, the answer is
+  `401 confirmation_required` and the page shows the new reasons.
+- **Sends at most once.** `pending → sending` is one conditional `UPDATE` in the DO, made
+  before delivery. A send that fails or is interrupted is never retried.
+- **Limits.** 10 new requests in 24 hours and 20 pending for each mailbox. A request
+  expires after 72 hours. Its text is then dropped, as it is after any decision.
+- **Audit.** The SENT row has `created_by = 'agent'`, and `send_risk.approval` records
+  `requested_by`, `approved_by` and `approved_at`.
+
+The agent-authored bump to Tier 2 doesn't apply here, so the typed recipient is asked for
+only when another rule puts the message at Tier 2. The bump exists to make a person look
+twice, and the approval page shows them the whole message.
+
+---
+
 ## Cross-References
+
+- **#790** — send requests from MCP clients (§9).
 
 - **#376** — this work: app-layer WebAuthn step-up replacing the Access-JWT step-up.
 - **#364 / #287** — superseded same-hostname / separate-hostname Access approaches.

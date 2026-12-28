@@ -312,6 +312,12 @@ function SendRiskBadge({ raw, pad }: { raw?: string | null; pad: string }) {
 					</span>
 				)}
 			</span>
+			{record.approval && (
+				<div className="mt-1 text-xs text-ink-3">
+					Written by an MCP client. Approved by {record.approval.approved_by} on{" "}
+					{new Date(record.approval.approved_at).toLocaleString()}.
+				</div>
+			)}
 			{record.reasons.length > 0 && (
 				<ul className="mt-1 text-xs text-ink-3 list-disc ml-4 space-y-0.5">
 					{record.reasons.map((r, i) => (

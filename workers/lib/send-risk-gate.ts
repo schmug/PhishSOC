@@ -19,6 +19,8 @@ export type SendRiskGateInput = {
 	originalRef?: string | null;
 	/** "api" for UI/API routes, "mcp" for MCP tools — see `AssessSendRiskInput.channel`. */
 	channel?: "api" | "mcp";
+	/** Require a token at tier 0 too: an approved send request (#790) always carries a step-up. */
+	alwaysConfirm?: boolean;
 };
 
 type GateEnv = Pick<Env, "CONFIRMATION_TOKEN_SECRET" | "BLOOM_KV"> & Partial<Env>;
@@ -28,12 +30,16 @@ export type SendRiskGateResult =
 	| { ok: false; status: 401; body: { error: string; risk?: SendRisk } };
 
 /** Serialize a passed gate for `emails.send_risk` on the SENT row. */
-export function sendRiskRecord(gate: { risk: SendRisk; confirmed: boolean }): string {
+export function sendRiskRecord(
+	gate: { risk: SendRisk; confirmed: boolean },
+	approval?: SendRiskRecord["approval"],
+): string {
 	const record: SendRiskRecord = {
 		v: 1,
 		tier: gate.risk.tier,
 		reasons: gate.risk.reasons,
 		confirmed: gate.confirmed,
+		...(approval ? { approval } : {}),
 	};
 	return JSON.stringify(record);
 }
@@ -72,7 +78,7 @@ export async function enforceSendRiskConfirmation(
 		phase: "gate",
 	});
 
-	if (risk.tier < 1) {
+	if (risk.tier < 1 && !input.alwaysConfirm) {
 		return { ok: true, risk, confirmed: false };
 	}
 

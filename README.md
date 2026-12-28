@@ -69,7 +69,7 @@ PhishSOC started as a fork of Cloudflare's [agentic-inbox](https://github.com/cl
 
 - **Mailbox agent** side panel with 9 tools (list, read, search, thread, draft, update draft, mark read, move, send). Auto-drafts replies to new mail, always requiring confirmation to send. Custom system prompt per mailbox, persistent chat history, streaming responses.
 - **Org agent** with org-wide tools: overview, top threats, and case search across mailboxes.
-- **MCP server** at `/mcp` with 13 tools: `list_mailboxes`, `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `mark_email_read`, `move_email`, `delete_email`.
+- **MCP server** at `/mcp` with 14 tools: `list_mailboxes`, `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `get_send_request`, `mark_email_read`, `move_email`, `delete_email`.
 - The agents never see analyst-only actions (URL scanning, Cloudflare categorization) so injected email content can't trigger them. See [SECURITY_SPEC.md](SECURITY_SPEC.md).
 - Models are configurable. The default agent model is Workers AI `@cf/moonshotai/kimi-k2.5`.
 
@@ -177,9 +177,11 @@ Set a **Claude / MCP access** level for the whole org, a domain or a single mail
 | --- | --- |
 | No access | Nothing. The mailbox looks as if it doesn't exist. |
 | Read | List, read and search. This is the default. |
-| Read and draft | Also create and edit drafts. A person sends them from the app. |
+| Read and draft | Also create and edit drafts, and ask a person to approve sending an email. |
 | Read, draft and organize | Also mark read and move between folders, but not out of Quarantine or Spam, or into Drafts or Sent. |
-| Full access | Also send, permanently delete, and release quarantined mail. The send-risk checks still apply. |
+| Full access | Also permanently delete, release quarantined mail, and send internal mail. Any other send waits for a person to approve it. |
+
+When a client asks to send an email, PhishSOC keeps the exact message, posts a link to the mailbox's new-mail webhook, and shows it in the app's bell. A person approves it with a passkey, denies it, or turns it into a draft. Each mailbox takes up to 10 new requests a day, and a request expires after 72 hours. See [docs/step-up-auth.md](docs/step-up-auth.md#9-send-requests-from-mcp-clients-790).
 
 The level covers every MCP client that can reach the mailbox. Email is written by outsiders and may contain instructions aimed at an AI client, so give each mailbox the lowest level that works. The level limits the MCP tools only: a service token also passes Access for the app's own HTTP API, so treat it as a full credential.
 

@@ -50,6 +50,18 @@ import {
 	type CachedOutboundVerdict,
 } from "./send-risk-llm-cache";
 import {
+	_countPendingSendRequestsImpl,
+	_createSendRequestImpl,
+	_decideSendRequestImpl,
+	_findPendingSendRequestImpl,
+	_finishSendRequestImpl,
+	_getSendRequestImpl,
+	_listSendRequestsImpl,
+	_sendRequestLimitImpl,
+	_sweepSendRequestsImpl,
+	type SendRequestMessage,
+} from "./send-requests";
+import {
 	_getThreadedEmailsImpl,
 	NORMALIZED_SUBJECT_SQL,
 	type ThreadedCursor,
@@ -1281,7 +1293,11 @@ export class MailboxDO extends DurableObject<Env> {
 			})
 			.from(schema.attachments)
 			.all();
-		return rows.map((r) => attachmentObjectKey(r.email_id, r.id, r.filename));
+		// Unsent requests hold attachments that have no row in the table above.
+		const requested = _listSendRequestsImpl(this.ctx.storage.sql as SqlLike, 1000)
+			.filter((r) => r.status !== "sent")
+			.flatMap((r) => r.attachments.map((a) => attachmentObjectKey(r.id, a.id, a.filename)));
+		return rows.map((r) => attachmentObjectKey(r.email_id, r.id, r.filename)).concat(requested);
 	}
 
 	/**
@@ -2323,6 +2339,7 @@ export class MailboxDO extends DurableObject<Env> {
 			threatsBlocked,
 			threatsBlocked7d,
 			openCases,
+			pendingSendRequests: _countPendingSendRequestsImpl(this.#sendRequestSql()),
 			hubContributions,
 			pipelineScan: { completed, failed },
 			pipelineDurationsMs,
@@ -2451,6 +2468,72 @@ export class MailboxDO extends DurableObject<Env> {
 			jti,
 		);
 		return cursor.rowsWritten > 0;
+	}
+
+	// ── Send requests (#790) ─────────────────────────────────────────
+
+	/** Expire old requests, delete their attachments, and hand back the SQL handle. */
+	#sendRequestSql(): SqlLike {
+		const sql = this.ctx.storage.sql as SqlLike;
+		const expired = _sweepSendRequestsImpl(sql, Date.now());
+		const keys = expired.flatMap((r) =>
+			r.attachments.map((a) => attachmentObjectKey(r.id, a.id, a.filename)),
+		);
+		if (keys.length > 0) {
+			this.ctx.waitUntil(
+				this.env.BUCKET.delete(keys).catch((e: Error) =>
+					console.error("send request attachment cleanup failed:", e.message),
+				),
+			);
+		}
+		return sql;
+	}
+
+	async sendRequestLimit(): Promise<string | null> {
+		return _sendRequestLimitImpl(this.#sendRequestSql(), Date.now());
+	}
+
+	async createSendRequest(message: SendRequestMessage) {
+		return _createSendRequestImpl(this.#sendRequestSql(), message, Date.now());
+	}
+
+	async findPendingSendRequest(dedupeKey: string) {
+		return _findPendingSendRequestImpl(this.#sendRequestSql(), dedupeKey);
+	}
+
+	async getSendRequest(id: string) {
+		return _getSendRequestImpl(this.#sendRequestSql(), id);
+	}
+
+	async listSendRequests() {
+		return _listSendRequestsImpl(this.#sendRequestSql());
+	}
+
+	async decideSendRequest(id: string, decision: Parameters<typeof _decideSendRequestImpl>[2]) {
+		return _decideSendRequestImpl(this.#sendRequestSql(), id, decision, Date.now());
+	}
+
+	async finishSendRequest(id: string, result: Parameters<typeof _finishSendRequestImpl>[2]) {
+		_finishSendRequestImpl(this.ctx.storage.sql as SqlLike, id, result);
+	}
+
+	// The next two save the email before they close the request, because closing
+	// it drops the text. Neither waits on I/O, so nothing runs in between.
+
+	/** Put a delivered request in Sent. Safe to call again. */
+	async recordSentRequest(id: string, email: EmailData, attachments: AttachmentData[]) {
+		const sql = this.ctx.storage.sql as SqlLike;
+		if (_getSendRequestImpl(sql, id)?.status === "sent") return;
+		await this.createEmail(Folders.SENT, email, attachments);
+		_finishSendRequestImpl(sql, id, { status: "sent" });
+	}
+
+	/** Turn a pending request into a draft. False when it was already decided. */
+	async moveSendRequestToDrafts(id: string, by: string, draft: EmailData): Promise<boolean> {
+		const sql = this.#sendRequestSql();
+		if (_getSendRequestImpl(sql, id)?.status !== "pending") return false;
+		await this.createEmail(Folders.DRAFT, draft, []);
+		return _decideSendRequestImpl(sql, id, { status: "edited", by }, Date.now());
 	}
 
 	/** List RUF records, optionally filtered by domain. Newest first, max 200. */

@@ -41,6 +41,8 @@ export interface SendRisk {
 export interface SendRiskRecord extends SendRisk {
 	v: 1;
 	confirmed: boolean;
+	/** Set when an MCP client wrote the message and a person approved it (#790). */
+	approval?: { requested_by: string | null; approved_by: string; approved_at: string };
 }
 
 /** Mailbox state for the stateful rules. Every field is optional; absent = rule skipped. */
