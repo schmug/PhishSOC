@@ -53,6 +53,7 @@ import { mailboxBlocklistRoutes, orgBlocklistRoutes, domainBlocklistRoutes } fro
 import { safeMatchBlocklist, type ReceiveBlocked } from "./security/blocklist";
 import { sanitizeRejectReason } from "../shared/blocklist";
 import { sendEmailRoutes } from "./routes/send-email";
+import { pushNewMail } from "./lib/push-notify";
 import { pushRoutes } from "./routes/push";
 import { sendRequestRoutes } from "./routes/send-requests";
 import { unifiedInboxRoutes } from "./routes/unified-inbox";
@@ -1951,6 +1952,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	const startedAtIso = new Date().toISOString();
 	const startedAtMs = Date.now();
 	let runRecorded = false;
+	let pipelineFailed = false;
 	try {
 		await stub.recordPipelineRunStart({
 			runId,
@@ -2012,6 +2014,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 				});
 		}
 	} catch (e) {
+		pipelineFailed = true;
 		console.error("Security pipeline failed:", (e as Error).message);
 		if (runRecorded) {
 			await stub
@@ -2109,7 +2112,9 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	// tightens the verdict (never downgrades). Enqueued via ctx.waitUntil
 	// so it doesn't block email receipt; failures are logged but don't
 	// propagate. Gated on the same `security.enabled` flag as the sync path.
-	let deepScan: Promise<string | null> | undefined;
+	// Undefined only when security is off. Null means it should have run and
+	// didn't finish, so nobody downstream takes the mail for scanned.
+	let deepScan: Promise<string | null> | undefined = pipelineFailed ? Promise.resolve(null) : undefined;
 	if (securityVerdict) {
 		try {
 			const settings = (await resolveMailboxSettings(env, mailboxId)).security;
@@ -2129,18 +2134,28 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 			);
 			ctx.waitUntil(deepScan);
 		} catch (e) {
+			deepScan = Promise.resolve(null);
 			console.error("deep-scan enqueue failed:", (e as Error).message);
 		}
 	}
 
-	// Start Claude, when this mailbox's settings say so. See claude-trigger.ts.
-	dispatchClaudeTrigger(env, ctx, stub, {
+	const received = {
 		mailboxId,
 		emailId: messageId,
 		folder: finalFolder,
 		verdict: securityVerdict?.action ?? null,
 		deepScan,
-	});
+	};
+	// Start Claude, when this mailbox's settings say so. See claude-trigger.ts.
+	dispatchClaudeTrigger(env, ctx, stub, received);
+	// Phones and browsers that asked for new mail. See push-notify.ts.
+	ctx.waitUntil(
+		pushNewMail(env, stub, {
+			...received,
+			sender: parsedEmail.from?.address || "",
+			subject: parsedEmail.subject || "",
+		}),
+	);
 
 	// Async yaramail sidecar scan (issue #257). Fire-and-forget via
 	// ctx.waitUntil — one request per attachment. Only runs when the mailbox

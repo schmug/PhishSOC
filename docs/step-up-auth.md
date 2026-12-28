@@ -391,8 +391,12 @@ instead, and a person decides.
    the Send requests page or in the mailbox settings. On iPhone and iPad that needs the app on the
    Home Screen. A push shows the mailbox and the To and Cc addresses, encrypted for that
    device. It needs `RP_ORIGIN` and nothing else: the push key is made on first use
-   (`org/web-push-vapid.json` in R2). A device stops after 90 days without a visit from its
-   person, and when the mailbox ACL no longer lets them in.
+   (`org/web-push-vapid.json` in R2). A device stops after 90 days without its person
+   opening the app on it, and when the mailbox ACL no longer lets them in. The same card has new mail
+   notifications, for one mailbox or all of them. They cover mail that is still unread in
+   the inbox after the deep scan, and show the sender's address and the subject. If the scan
+   isn't done after 15 seconds, or the app wasn't opened on that device for 7 days, they only
+   say that mail came.
 3. **Decide**, at `/mailbox/:mailboxId/send-requests/:requestId`:
    - **Approve** runs the normal step-up on the stored message, then sends it.
    - **Deny** takes an optional reason, which the client can read.

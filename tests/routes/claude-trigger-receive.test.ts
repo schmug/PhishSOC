@@ -37,6 +37,10 @@ vi.mock("../../workers/security/yaramail-signal", () => ({
 	fireYaraScan: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("../../workers/lib/push-notify", () => ({ pushNewMail: vi.fn(async () => {}) }));
+
+import { finalVerdict } from "../../workers/lib/claude-trigger";
+import { pushNewMail } from "../../workers/lib/push-notify";
 import { receiveEmail } from "../../workers/index";
 import { resolveMailboxSettings } from "../../workers/lib/mailbox-settings";
 import { runSecurityPipeline } from "../../workers/security";
@@ -180,5 +184,25 @@ describe("receiveEmail — start Claude on new mail", () => {
 		const hook = "https://chat.googleapis.com/v1/spaces/AAA/messages";
 		expect(await receive({ org: on }, { NEW_EMAIL_WEBHOOK_URL: hook })).toHaveLength(1);
 		expect(fetchSpy.mock.calls.some((call: unknown[]) => String(call[0]) === hook)).toBe(true);
+	});
+
+	it("tells the push whether the mail was scanned", async () => {
+		const scanned = async () => (await finalVerdict(vi.mocked(pushNewMail).mock.lastCall![2])).scanned;
+		await receive({});
+		expect(await scanned()).toBe(true);
+
+		mockedPipeline.mockResolvedValueOnce({ verdict: null, skipped: true } as never);
+		await receive({});
+		expect(await scanned()).toBe(true);
+
+		mockedPipeline.mockRejectedValueOnce(new Error("down"));
+		await receive({});
+		expect(await scanned()).toBe(false);
+
+		vi.mocked(runDeepScan).mockImplementationOnce(() => {
+			throw new Error("could not start");
+		});
+		await receive({});
+		expect(await scanned()).toBe(false);
 	});
 });

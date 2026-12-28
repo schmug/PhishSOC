@@ -36,8 +36,7 @@ export default function MailboxRoute() {
 			if (Notification.permission !== "granted") return;
 			if (typeof document !== "undefined" && document.visibilityState === "visible") return;
 
-			// Turning on push for send requests also grants this permission. It
-			// didn't ask for a pop-up on every new email, so show none there.
+			// A device with push gets new mail that way, if its person asked for it.
 			const push = await currentPushEndpoint().catch(() => null);
 			if (push) return;
 

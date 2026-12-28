@@ -14,6 +14,7 @@ import { mailboxMigrations } from "../../workers/durableObject/migrations";
 import * as impl from "../../workers/durableObject/push-subscriptions";
 import type { AccessIdentity } from "../../workers/lib/access-identity";
 import { encryptPush, isPushEndpoint } from "../../workers/lib/web-push";
+import { newMailMessage, pushNewMail } from "../../workers/lib/push-notify";
 import { pushRoutes } from "../../workers/routes/push";
 
 const MB = "press@example.com";
@@ -34,14 +35,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 function makeWorld() {
 	const db = new DatabaseSync(":memory:");
-	db.exec(mailboxMigrations.find((m) => m.name === "39_push_subscriptions")!.sql);
+	for (const name of ["39_push_subscriptions", "40_push_new_mail"]) db.exec(mailboxMigrations.find((m) => m.name === name)!.sql);
 	const sql: SqlLike = { exec: <T,>(q: string, ...p: unknown[]) => db.prepare(q).all(...(p as never[])) as T[] };
 	const stub = {
 		savePushDevice: async (d: impl.PushDevice) => impl._savePushDeviceImpl(sql, d, Date.now()),
 		listPushDevices: async () => impl._listPushDevicesImpl(sql, Date.now()),
-		refreshPushDevices: async (e: string, g: string[]) => impl._refreshPushDevicesImpl(sql, e, g, Date.now()),
+		refreshPushDevices: async (e: string, g: string[], d: string | null) => impl._refreshPushDevicesImpl(sql, e, g, d, Date.now()),
+		getEmail: async () => inbox.email,
 		deletePushDevice: async (e: string) => impl._deletePushDeviceImpl(sql, e),
 	};
+	const inbox = { email: { folder_id: "inbox", read: false } };
 	const r2 = new Map<string, string>();
 	const env = {
 		RP_ORIGIN: "https://mail.example.com",
@@ -52,17 +55,17 @@ function makeWorld() {
 		},
 		MAILBOX: { idFromName: (n: string) => n, get: () => stub },
 	};
-	const call = async (method: string, body?: unknown, identity: AccessIdentity | null = { sub: "u", email: "Owner@example.com" }) => {
+	const call = async (method: string, body?: unknown, identity: AccessIdentity | null = { sub: "u", email: "Owner@example.com" }, query = "") => {
 		const app = new Hono<{ Variables: { accessIdentity?: AccessIdentity } }>();
 		app.use("*", async (c, next) => {
 			if (identity) c.set("accessIdentity", identity);
 			await next();
 		});
 		app.route("/api/v1/mailboxes/:mailboxId", pushRoutes as never);
-		const res = await app.request(`/api/v1/mailboxes/${MB}/push`, { method, body: body ? JSON.stringify(body) : undefined }, env);
+		const res = await app.request(`/api/v1/mailboxes/${MB}/push${query}`, { method, body: body ? JSON.stringify(body) : undefined }, env);
 		return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 	};
-	return { sql, call };
+	return { sql, call, inbox, env: env as never, stub: stub as never };
 }
 
 describe("encryptPush", () => {
@@ -136,6 +139,21 @@ describe("push routes", () => {
 		expect((await call("GET")).body.endpoints).toEqual([]);
 	});
 
+	it("changes a device's new mail choice without another first notification", async () => {
+		const { call } = makeWorld();
+		await call("POST", DEVICE);
+		expect((await call("GET")).body.newMail).toEqual([]);
+		await call("POST", { ...DEVICE, newMail: true }, undefined, "?quiet=1");
+		expect((await call("GET")).body.newMail).toEqual([DEVICE.endpoint]);
+		expect(push).toHaveBeenCalledOnce();
+	});
+
+	it("sends no first notification when asked to be quiet", async () => {
+		const { call } = makeWorld();
+		expect((await call("POST", { ...DEVICE, newMail: true }, undefined, "?quiet=1")).status).toBe(200);
+		expect(push).not.toHaveBeenCalled();
+	});
+
 	it("doesn't save a device the push service refuses", async () => {
 		const { call } = makeWorld();
 		push.mockResolvedValueOnce(new Response(null, { status: 403 }));
@@ -158,20 +176,81 @@ describe("push routes", () => {
 	});
 });
 
+describe("pushNewMail", () => {
+	const mail = { mailboxId: MB, emailId: "e1", folder: "inbox", verdict: null, sender: "a@x.org", subject: "Hi" };
+
+	it("goes to the devices that asked for new mail", async () => {
+		const { call, env, stub } = makeWorld();
+		await call("POST", DEVICE);
+		push.mockClear();
+		await pushNewMail(env, stub, mail);
+		expect(push).not.toHaveBeenCalled();
+		await call("POST", { ...DEVICE, newMail: true }, undefined, "?quiet=1");
+		await pushNewMail(env, stub, mail);
+		expect(push).toHaveBeenCalledOnce();
+	});
+
+	it("says nothing about mail that isn't in the inbox after the deep scan", async () => {
+		const { call, env, stub, inbox } = makeWorld();
+		await call("POST", { ...DEVICE, newMail: true });
+		push.mockClear();
+		await pushNewMail(env, stub, { ...mail, folder: "spam" });
+		await pushNewMail(env, stub, { ...mail, deepScan: Promise.resolve("quarantine") });
+		inbox.email.folder_id = "archive";
+		await pushNewMail(env, stub, mail);
+		inbox.email = { folder_id: "inbox", read: true };
+		await pushNewMail(env, stub, mail);
+		expect(push).not.toHaveBeenCalled();
+	});
+
+	it("leaves the sender and subject out when the scan failed or the device is not in use", async () => {
+		const { call, env, stub, sql } = makeWorld();
+		await call("POST", { ...DEVICE, newMail: true });
+		const encrypt = vi.spyOn(TextEncoder.prototype, "encode");
+		const sent = async (m: Parameters<typeof pushNewMail>[2]) => {
+			encrypt.mockClear();
+			await pushNewMail(env, stub, m);
+			const json = encrypt.mock.calls.map(([t]) => String(t)).find((t) => t.includes('"tag"'));
+			return (JSON.parse(json!) as { title: string }).title;
+		};
+		expect(await sent({ ...mail, deepScan: Promise.resolve("unchanged") })).toBe("Email from a@x.org");
+		expect(await sent({ ...mail, deepScan: Promise.resolve(null) })).toBe("New email");
+		sql.exec("UPDATE push_subscriptions SET seen_at = ?1", Date.now() - impl.PUSH_DETAILS_TTL_MS);
+		expect(await sent(mail)).toBe("New email");
+		await call("POST", { endpoint: DEVICE.endpoint }, undefined, "/seen");
+		expect(await sent(mail)).toBe("Email from a@x.org");
+		encrypt.mockRestore();
+	});
+
+	it("shows the address and one line of subject", () => {
+		expect(newMailMessage({ ...mail, sender: "a@x.org", subject: "Hi\r\n\u202Ethere" + "!".repeat(200) })).toEqual({
+			title: "Email from a@x.org",
+			body: `Hi there${"!".repeat(112)}…\nTo ${MB}`,
+			url: "/mailbox/press%40example.com/emails/inbox?email=e1",
+			tag: "e1",
+		});
+		expect(newMailMessage({ ...mail, sender: "", subject: " " })).toMatchObject({
+			title: "Email from an unknown sender",
+			body: `(no subject)\nTo ${MB}`,
+		});
+	});
+});
+
 it("forgets a device whose person stopped visiting, and updates the groups of one who does", () => {
 	const { sql } = makeWorld();
-	const device = (email: string) => ({ endpoint: email, p256dh: "p", auth: "a", email, groups: ["old"] });
+	const device = (email: string) => ({ endpoint: email, p256dh: "p", auth: "a", email, groups: ["old"], newMail: false });
 	impl._savePushDeviceImpl(sql, device("left@x.org"), 0);
 	impl._savePushDeviceImpl(sql, device("here@x.org"), 0);
-	impl._refreshPushDevicesImpl(sql, "Here@x.org", ["new"], 1000);
+	impl._savePushDeviceImpl(sql, { ...device("here@x.org"), endpoint: "lost phone" }, 0);
+	impl._refreshPushDevicesImpl(sql, "Here@x.org", ["new"], "here@x.org", 1000);
 	expect(impl._listPushDevicesImpl(sql, impl.PUSH_DEVICE_TTL_MS + 500)).toEqual([
-		expect.objectContaining({ email: "here@x.org", groups: ["new"] }),
+		expect.objectContaining({ endpoint: "here@x.org", groups: ["new"] }),
 	]);
 });
 
 it("keeps each person's newest devices", () => {
 	const { sql } = makeWorld();
-	const device = (i: number, email: string) => ({ endpoint: `${email}${i}`, p256dh: "p", auth: "a", email, groups: ["g"] });
+	const device = (i: number, email: string) => ({ endpoint: `${email}${i}`, p256dh: "p", auth: "a", email, groups: ["g"], newMail: false });
 	impl._savePushDeviceImpl(sql, device(0, "b@x.org"), 0);
 	for (let i = 0; i <= impl.MAX_PUSH_DEVICES; i++) impl._savePushDeviceImpl(sql, device(i, "a@x.org"), i);
 	const left = impl._listPushDevicesImpl(sql, 100).map((d) => d.endpoint);

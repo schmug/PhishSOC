@@ -815,6 +815,11 @@ export const mailboxMigrations: Migration[] = [
             );
         `,
 	},
+	{
+		// Off for devices from before it: they asked for send requests only.
+		name: "40_push_new_mail",
+		sql: `ALTER TABLE push_subscriptions ADD COLUMN new_mail INTEGER NOT NULL DEFAULT 0;`,
+	},
 
 ];
 
