@@ -779,6 +779,28 @@ export const mailboxMigrations: Migration[] = [
             ALTER TABLE urls ADD COLUMN scan_final_url TEXT;
         `,
 	},
+	{
+		// Mail an MCP client asked to send, waiting for a person (#790).
+		// `message` is the JSON of everything but the body and dedupe key; times are
+		// epoch ms. See `send-requests.ts`.
+		name: "38_send_requests",
+		sql: `
+            CREATE TABLE IF NOT EXISTS send_requests (
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                message TEXT NOT NULL,
+                body TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL,
+                decided_by TEXT,
+                decided_at INTEGER,
+                deny_reason TEXT,
+                error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_send_requests_status ON send_requests(status, created_at);
+        `,
+	},
 ];
 
 /**

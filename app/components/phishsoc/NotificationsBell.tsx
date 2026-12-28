@@ -7,8 +7,8 @@ import { useDashboardSummary } from "~/queries/dashboard";
 
 // Minimal notifications popover (#185). v1 has no notifications subsystem
 // behind it — the bell would otherwise be a dead affordance — so we surface
-// a single derived signal from data already on the wire: the number of open
-// cases on the active mailbox (`useDashboardSummary().openCases`). When the
+// two counts already on the wire in `useDashboardSummary()`: open cases on the
+// active mailbox, and send requests waiting for approval (#790). When the
 // bell is rendered outside a mailbox (org routes have `mailboxId === undefined`)
 // the dashboard query is gated off and the popover renders the empty state.
 //
@@ -39,7 +39,16 @@ export default function NotificationsBell({ mailboxId }: NotificationsBellProps)
 	const { data: summary } = useDashboardSummary(mailboxId);
 	const openCases = summary?.openCases ?? 0;
 
+	const pendingSends = summary?.pendingSendRequests ?? 0;
+
 	const items: NotificationItem[] = [];
+	if (mailboxId && pendingSends > 0) {
+		items.push({
+			key: "send-requests",
+			label: `${pendingSends} email${pendingSends === 1 ? "" : "s"} waiting for your approval`,
+			to: `/mailbox/${encodeURIComponent(mailboxId)}/send-requests`,
+		});
+	}
 	if (mailboxId && openCases > 0) {
 		items.push({
 			key: "open-cases",

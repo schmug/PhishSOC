@@ -169,7 +169,15 @@ export function dispatchNewEmailNotification(
 	const target = resolveWebhookTarget(env, webhook);
 	if (!target) return;
 
-	const request = deliverNewEmailNotification(env, target, notification, webhook.format)
+	reportWebhook(ctx, deliverNewEmailNotification(env, target, notification, webhook.format));
+}
+
+/** Schedule a delivery and log its failure, never the secret or signature. */
+function reportWebhook(
+	ctx: Pick<AlertExecutionContext, "waitUntil"> | undefined,
+	delivery: Promise<{ ok: boolean; status: number }>,
+): void {
+	const request = delivery
 		.then(({ ok, status }) => {
 			// Logged here rather than inside the delivery call: the test
 			// endpoint reports a non-2xx to the operator instead, and a
@@ -185,6 +193,41 @@ export function dispatchNewEmailNotification(
 			);
 		});
 	ctx?.waitUntil(request);
+}
+
+/** An MCP client asked to send mail and a person has to decide (#790). */
+export interface SendRequestNotification {
+	mailboxId: string;
+	requestId: string;
+	to: string[];
+	/** Approval page, or null when RP_ORIGIN is unset. */
+	url: string | null;
+}
+
+/**
+ * Tell the mailbox's webhook that a send request is waiting. Same destination,
+ * signing and fire-and-forget contract as new mail. It carries the mailbox and
+ * recipients only: the client wrote the subject and body, and the person
+ * should read them on the approval page.
+ */
+export function dispatchSendRequestNotification(
+	env: Pick<Env, "NEW_EMAIL_WEBHOOK_URL" | "RP_ORIGIN" | "NEW_EMAIL_WEBHOOK_SIGNING_SECRET">,
+	ctx: Pick<AlertExecutionContext, "waitUntil"> | undefined,
+	{ mailboxId, requestId, to, url }: SendRequestNotification,
+	webhook: ResolvedNewEmailWebhook = { configured: false, secretName: null, format: "chat" },
+): void {
+	const target = resolveWebhookTarget(env, webhook);
+	if (!target) return;
+	const shown = to.slice(0, 3).map((a) => sanitizeField(a).slice(0, MAX_SUBJECT_LENGTH));
+	const more = to.length > shown.length ? ` and ${to.length - shown.length} more` : "";
+	const text =
+		`Approval needed: an AI client wants to send an email from ${sanitizeField(mailboxId)} to ${shown.join(", ")}${more}` +
+		(url ? ` | <${url}|review>` : "");
+	const payload =
+		webhook.format === "json"
+			? { event: "send_request", mailboxId, requestId, to, url }
+			: { text };
+	reportWebhook(ctx, postWebhook(env, target, payload));
 }
 
 /**
@@ -205,12 +248,21 @@ export async function deliverNewEmailNotification(
 	notification: NewEmailNotification,
 	format: NewEmailWebhookFormat,
 ): Promise<{ ok: boolean; status: number }> {
-	// Signing below covers whichever shape this produces: it operates on the
-	// serialized body, not on the payload's structure.
-	const payload =
+	return postWebhook(
+		env,
+		target,
 		format === "json"
 			? buildJsonPayload(env, notification)
-			: { text: buildMessageText(env, notification) };
+			: { text: buildMessageText(env, notification) },
+	);
+}
+
+/** Sign and POST one payload, whatever its shape. */
+async function postWebhook(
+	env: Pick<Env, "NEW_EMAIL_WEBHOOK_SIGNING_SECRET">,
+	target: WebhookTarget,
+	payload: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number }> {
 	const body = JSON.stringify(payload);
 	// Envelope headers spread over the default so an operator can set a
 	// destination-specific content-type.

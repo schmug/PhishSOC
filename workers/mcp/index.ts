@@ -31,6 +31,8 @@ import {
 	callerEmailFromJwt,
 } from "../lib/mailbox-acl";
 import { textToHtml } from "../lib/email-helpers";
+import { looksLikeHtml } from "../../shared/html-text";
+import { requestSend, toolGetSendRequest, type SendRequestInput } from "../lib/send-requests";
 import type { TierReads } from "../lib/tiered-setting";
 import {
 	parseMcpScope,
@@ -544,10 +546,65 @@ export class EmailMCP extends McpAgent<Env> {
 			},
 		);
 
+		// ── Sending ────────────────────────────────────────────────
+		// With full access, mail the send-risk rules leave alone (internal
+		// recipients) goes straight out. Everything else, and every send below
+		// full access, waits for a person to approve it in the app (#790).
+		const sendOrRequest = async (
+			mailboxId: string,
+			confirmationToken: string | undefined,
+			message: Omit<SendRequestInput, "requestedBy">,
+			send: () => ReturnType<typeof toolSendEmail>,
+		) => {
+			const denied = await verifyMailbox(mailboxId, "draft");
+			if (denied) return denied;
+			if ((await readAccess(mailboxId)) === "full") {
+				const result = await send();
+				if (!("confirmation_required" in result) || confirmationToken) {
+					if ("error" in result) {
+						// Preserve the original MCP error format for send failures
+						if (result.error.startsWith("Failed to send") || result.error === "Original email not found") {
+							return { content: [{ type: "text" as const, text: result.error }], isError: true };
+						}
+						return mcpResult(result);
+					}
+					return mcpText(result);
+				}
+			} else {
+				const noDrafts = await verifyDraftMailbox(mailboxId);
+				if (noDrafts) return noDrafts;
+				if (plainDrafts) {
+					if (looksLikeHtml(message.bodyHtml)) {
+						return mcpError("This mailbox takes plain text only. Send bodyHtml without any HTML tags.");
+					}
+					message = { ...message, bodyHtml: textToHtml(message.bodyHtml) };
+				}
+			}
+			return mcpResult(
+				await requestSend(env, this.ctx, mailboxId, { ...message, requestedBy: this.#callerEmail }),
+			);
+		};
+
+		// ── get_send_request ───────────────────────────────────────
+		this.server.tool(
+			"get_send_request",
+			"See what happened to an email you asked to send: pending, sending, sent, denied (with the person's reason, if they gave one), edited, expired or failed.",
+			{
+				mailboxId: z.string().describe("The mailbox email address"),
+				requestId: z.string().describe("The requestId that send_email or send_reply returned"),
+			},
+			READ_HINTS,
+			async ({ mailboxId, requestId }) => {
+				const denied = await verifyMailbox(mailboxId, "read");
+				if (denied) return denied;
+				return mcpResult(await toolGetSendRequest(env, mailboxId, requestId));
+			},
+		);
+
 		// ── send_reply ─────────────────────────────────────────────
 		this.server.tool(
 			"send_reply",
-			"Send a reply to an email. Only call after drafting and getting confirmation.",
+			"Send a reply to an email. Only call after drafting and getting confirmation. Unless it is internal mail from a mailbox with full access, this sends nothing yet: it returns pending_approval, and a person approves or denies the exact message in PhishSOC.",
 			{
 				mailboxId: z.string().describe("The mailbox email address to send from"),
 				originalEmailId: z
@@ -561,49 +618,25 @@ export class EmailMCP extends McpAgent<Env> {
 					.optional()
 					.describe("BCC recipients (single email or array)"),
 				subject: z.string().describe("Subject line"),
-				bodyHtml: z.string().describe("The HTML body of the reply"),
+				bodyHtml: z.string().describe("The HTML body of the reply. Mail that needs approval takes simple tags only: no images, style blocks, comments or hidden text"),
 				confirmationToken: z
 					.string()
 					.optional()
-					.describe("Step-up confirmation token required for tier ≥ 1 sends (external recipients, BEC keywords, etc.)"),
+					.describe("Leave out. Without it, a send that needs confirmation waits for a person to approve it"),
 			},
 			SEND_HINTS,
 			async ({ mailboxId, originalEmailId, to, cc, bcc, subject, bodyHtml, confirmationToken }) => {
-				const denied = await verifyMailbox(mailboxId, "full");
-				if (denied) return denied;
-				const result = await toolSendReply(env, mailboxId, {
-					originalEmailId,
-					to,
-					cc,
-					bcc,
-					subject,
-					bodyHtml,
-					confirmationToken,
-				});
-				if ("error" in result) {
-					// Preserve the original MCP error format for send failures
-					if (typeof result.error === "string" && result.error.startsWith("Failed to send")) {
-						return {
-							content: [{ type: "text" as const, text: result.error }],
-							isError: true,
-						};
-					}
-					if (result.error === "Original email not found") {
-						return {
-							content: [{ type: "text" as const, text: "Original email not found" }],
-							isError: true,
-						};
-					}
-					return mcpResult(result);
-				}
-				return mcpText(result);
+				const message = { originalEmailId, to, cc, bcc, subject, bodyHtml };
+				return sendOrRequest(mailboxId, confirmationToken, message, () =>
+					toolSendReply(env, mailboxId, { ...message, confirmationToken }),
+				);
 			},
 		);
 
 		// ── send_email ─────────────────────────────────────────────
 		this.server.tool(
 			"send_email",
-			"Send a new email (not a reply). Only call after getting confirmation.",
+			"Send a new email (not a reply). Only call after getting confirmation. Unless it is internal mail from a mailbox with full access, this sends nothing yet: it returns pending_approval, and a person approves or denies the exact message in PhishSOC.",
 			{
 				mailboxId: z.string().describe("The mailbox email address to send from"),
 				to: RecipientFieldSchema.describe("Recipient email address (single or array)"),
@@ -614,7 +647,7 @@ export class EmailMCP extends McpAgent<Env> {
 					.optional()
 					.describe("BCC recipients (single email or array)"),
 				subject: z.string().describe("Subject line"),
-				bodyHtml: z.string().describe("The HTML body of the email"),
+				bodyHtml: z.string().describe("The HTML body of the email. Mail that needs approval takes simple tags only: no images, style blocks, comments or hidden text"),
 				attachments: z
 					.array(
 						z.object({
@@ -632,31 +665,21 @@ export class EmailMCP extends McpAgent<Env> {
 				confirmationToken: z
 					.string()
 					.optional()
-					.describe("Step-up confirmation token required for tier ≥ 1 sends (external recipients, BEC keywords, etc.)"),
+					.describe("Leave out. Without it, a send that needs confirmation waits for a person to approve it"),
 			},
 			SEND_HINTS,
 			async ({ mailboxId, to, cc, bcc, subject, bodyHtml, attachments, confirmationToken }) => {
-				const denied = await verifyMailbox(mailboxId, "full");
-				if (denied) return denied;
-				const result = await toolSendEmail(env, mailboxId, {
+				const message = {
 					to,
 					cc,
 					bcc,
 					subject,
 					bodyHtml,
 					...(attachments && attachments.length > 0 ? { attachments } : {}),
-					confirmationToken,
-				});
-				if ("error" in result) {
-					if (typeof result.error === "string" && result.error.startsWith("Failed to send")) {
-						return {
-							content: [{ type: "text" as const, text: result.error }],
-							isError: true,
-						};
-					}
-					return mcpResult(result);
-				}
-				return mcpText(result);
+				};
+				return sendOrRequest(mailboxId, confirmationToken, message, () =>
+					toolSendEmail(env, mailboxId, { ...message, confirmationToken }),
+				);
 			},
 		);
 

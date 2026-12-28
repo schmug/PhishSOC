@@ -83,8 +83,9 @@ const TOOL_LEVELS: Array<[string, McpAccess, Record<string, unknown>]> = [
 	["mark_email_read", "organize", { emailId: "e1", read: true }],
 	["move_email", "organize", { emailId: "e1", folderId: "archive" }],
 	["delete_email", "full", { emailId: "e1" }],
-	["send_reply", "full", { originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
-	["send_email", "full", { to: "a@example.com", subject: "s", bodyHtml: "b" }],
+	["get_send_request", "read", { requestId: "r1" }],
+	["send_reply", "draft", { originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
+	["send_email", "draft", { to: "a@example.com", subject: "s", bodyHtml: "b" }],
 ];
 
 describe("per-mailbox access on every tool", () => {

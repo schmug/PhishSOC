@@ -205,6 +205,15 @@ export default function EmailIframe({ body, autoSize, onLinkClick }: EmailIframe
 				setTimeout(reportHeight, 50);
 				setTimeout(reportHeight, 150);
 				setTimeout(reportHeight, 400);
+				// A rotated phone or a late image reflows the text; without this the end is
+				// cut off. Width only: a height in vh would grow on every report.
+				var width = innerWidth;
+				addEventListener("resize", function() {
+					if (innerWidth === width) return;
+					width = innerWidth;
+					reportHeight();
+				});
+				document.addEventListener("load", reportHeight, true);
 			<\/script>`
 			: "";
 

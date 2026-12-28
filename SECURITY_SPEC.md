@@ -288,6 +288,18 @@ fulfill on its own.
   the model can produce. It does not, on its own, grant the agent a send path;
   it hardens the human factor and future-proofs Rule 6.
 
+- The **MCP server** (`workers/mcp/index.ts`) does have `send_email` and
+  `send_reply`, for outside AI clients. Mail to anyone outside the
+  organisation, and anything else at Tier ≥ 1, is stored as a **send
+  request** (#790) and not sent. A person reads the stored message in the
+  app and approves it with the WebAuthn step-up above, or denies it. The
+  decision routes (`workers/routes/send-requests.ts`) need an interactive
+  Access identity and are not MCP tools, so a prompt-injected client can at
+  worst create a request that the person denies. Limits on new and pending
+  requests keep it from wearing the person down. The one exception to the
+  rule is Tier 0 (internal-only) mail from a mailbox a person has set to
+  "Full access": that goes out without a confirmation.
+
 A useful audit: grep the agent tool definitions for any tool whose
 `execute` reaches a code path that calls `send_email`. There should be
 zero results. (At the time of writing, there are.)

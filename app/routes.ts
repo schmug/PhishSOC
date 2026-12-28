@@ -28,6 +28,8 @@ export default [
 		route("tlsrpt", "routes/tlsrpt.tsx"),
 		route("cases", "routes/cases.tsx"),
 		route("cases/:caseId", "routes/case-detail.tsx"),
+		route("send-requests", "routes/send-requests.tsx"),
+		route("send-requests/:requestId", "routes/send-request.tsx"),
 		route("hub", "routes/hub.tsx"),
 	]),
 	route("*", "routes/not-found.tsx"),

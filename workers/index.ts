@@ -53,6 +53,7 @@ import { mailboxBlocklistRoutes, orgBlocklistRoutes, domainBlocklistRoutes } fro
 import { safeMatchBlocklist, type ReceiveBlocked } from "./security/blocklist";
 import { sanitizeRejectReason } from "../shared/blocklist";
 import { sendEmailRoutes } from "./routes/send-email";
+import { sendRequestRoutes } from "./routes/send-requests";
 import { unifiedInboxRoutes } from "./routes/unified-inbox";
 import { hubUiRoutes } from "./routes/hub-ui";
 import { sidecarRoutes } from "./routes/sidecar";
@@ -189,6 +190,7 @@ app.route("/api/v1/org/blocklist", orgBlocklistRoutes);
 app.route("/api/v1/domains/:domain/blocklist", domainBlocklistRoutes);
 app.route("/api/v1/mailboxes/:mailboxId/hub", hubUiRoutes);
 app.route("/api/v1/mailboxes/:mailboxId/sidecar", sidecarRoutes);
+app.route("/api/v1/mailboxes/:mailboxId", sendRequestRoutes);
 app.route("/api/v1/mailboxes/:mailboxId", sendEmailRoutes);
 
 // Unified All inboxes (spec 2026-09-26). Not under /mailboxes/:mailboxId, so
@@ -1282,6 +1284,7 @@ app.get("/api/v1/mailboxes/:mailboxId/dashboard", async (c: AppContext) => {
 		now: raw.now,
 		threatsBlocked: raw.threatsBlocked,
 		openCases: raw.openCases,
+		pendingSendRequests: raw.pendingSendRequests,
 		hubContributions: raw.hubContributions,
 		corroboration,
 		pipelineSuccess,

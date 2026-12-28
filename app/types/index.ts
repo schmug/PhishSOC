@@ -271,6 +271,31 @@ export interface SecurityVerdict {
 	triage?: "hard_allow" | "hard_block" | "attachment_block" | "folder_bypass";
 }
 
+export type SendRequestStatus = "pending" | "sending" | "sent" | "denied" | "expired" | "edited" | "failed";
+
+/** An email an MCP client asked to send (#790). Times are epoch ms. */
+export interface SendRequest {
+	id: string;
+	status: SendRequestStatus;
+	to: string | string[];
+	cc: string | string[] | null;
+	bcc: string | string[] | null;
+	subject: string;
+	attachments: Array<{ id: string; filename: string; size: number }>;
+	requestedBy: string | null;
+	createdAt: number;
+	expiresAt: number;
+	decidedBy: string | null;
+	decidedAt: number | null;
+	denyReason: string | null;
+	error: string | null;
+	/** The rest only comes with a single pending request. */
+	body?: string;
+	text?: string;
+	links?: string[];
+	risk?: { tier: 0 | 1 | 2; reasons: string[] };
+}
+
 /** Shape of the JSON stored in Email.send_risk (mirrors workers/security/send-risk.ts). */
 export interface SendRiskRecord {
 	v: 1;
@@ -278,6 +303,8 @@ export interface SendRiskRecord {
 	reasons: string[];
 	/** True when a step-up confirmation token was verified for the send. */
 	confirmed: boolean;
+	/** Set when an MCP client wrote the message and a person approved it (#790). */
+	approval?: { requested_by: string | null; approved_by: string; approved_at: string };
 }
 
 export function parseSendRisk(raw: string | null | undefined): SendRiskRecord | null {
@@ -340,6 +367,8 @@ export interface DashboardSummary {
 	now: string;
 	threatsBlocked: number;
 	openCases: number;
+	/** Emails an MCP client asked to send that wait for a person (#790). */
+	pendingSendRequests?: number;
 	hubContributions: number;
 	/**
 	 * Count of own attributes corroborated by ≥1 other contributor on the hub

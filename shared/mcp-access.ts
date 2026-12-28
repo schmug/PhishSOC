@@ -26,7 +26,7 @@ export const MCP_ACCESS_LABELS: Record<McpAccess, { label: string; description: 
 	},
 	draft: {
 		label: "Read and draft",
-		description: "Also write and edit drafts. You send them from the app.",
+		description: "Also write and edit drafts, and ask you to approve sending an email.",
 	},
 	organize: {
 		label: "Read, draft and organize",
@@ -36,7 +36,7 @@ export const MCP_ACCESS_LABELS: Record<McpAccess, { label: string; description: 
 	full: {
 		label: "Full access",
 		description:
-			"Also send, permanently delete, and release quarantined mail. Risky sends still need your confirmation. A malicious email could try to steer the client into using these.",
+			"Also permanently delete, release quarantined mail, and send internal mail without asking. Other sends need your approval. A malicious email could try to steer the client into using these.",
 	},
 };
 

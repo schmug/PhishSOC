@@ -32,6 +32,11 @@ export const queryKeys = {
 		orgResults: (query: string, page: number) =>
 			["search", "_org", query, page] as const,
 	},
+	sendRequests: {
+		/** Prefix of every request in the mailbox, so invalidating it covers the detail too. */
+		list: (mailboxId: string) => ["send-requests", mailboxId] as const,
+		detail: (mailboxId: string, requestId: string) => ["send-requests", mailboxId, requestId] as const,
+	},
 	dashboard: (mailboxId: string) => ["dashboard", mailboxId] as const,
 	org: {
 		overview: ["org", "overview"] as const,

@@ -37,8 +37,8 @@ vi.mock("~/queries/domains", () => ({
 // `useDashboardSummary` is reassigned per-test via `setSummary`; the mock
 // closure reads from a mutable ref so we don't have to re-import the module
 // or restore mocks between cases.
-let dashboardSummary: { openCases: number } | undefined = undefined;
-function setSummary(next: { openCases: number } | undefined) {
+let dashboardSummary: { openCases: number; pendingSendRequests?: number } | undefined = undefined;
+function setSummary(next: { openCases: number; pendingSendRequests?: number } | undefined) {
 	dashboardSummary = next;
 }
 
@@ -148,6 +148,17 @@ describe("Shell notifications bell — populated state", () => {
 		await user.click(bell);
 		const link = await screen.findByRole("link", { name: /3 open cases/i });
 		expect(link).toHaveAttribute("href", "/mailbox/m1/cases");
+	});
+
+	it("links to the send requests waiting for approval (#790)", async () => {
+		setSummary({ openCases: 0, pendingSendRequests: 2 });
+		const user = userEvent.setup();
+		renderShell();
+		await user.click(screen.getByRole("button", { name: /notifications/i }));
+		expect(await screen.findByRole("link", { name: "2 emails waiting for your approval" })).toHaveAttribute(
+			"href",
+			"/mailbox/m1/send-requests",
+		);
 	});
 
 	it("singularizes the label when openCases === 1", async () => {

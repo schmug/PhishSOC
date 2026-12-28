@@ -117,6 +117,12 @@ function segmentsFor(
 		}
 		return [...orgChain, mailboxSegment, { label: "Cases" }];
 	}
+	if (tail.startsWith("/send-requests")) {
+		const requests: Segment = { label: "Send requests", to: `${base}/send-requests` };
+		return tail.split("/")[2]
+			? [...orgChain, mailboxSegment, requests, { label: "Request" }]
+			: [...orgChain, mailboxSegment, { label: "Send requests" }];
+	}
 	if (tail.startsWith("/emails/")) {
 		const folder = tail.split("/")[2] ?? "";
 		const folderLabel = FOLDER_LABELS[folder.toLowerCase()] ?? folder;
