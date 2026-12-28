@@ -31,7 +31,7 @@ const run = (files: unknown[], pr = {}, checks: unknown[] = green) =>
 	});
 
 describe("the PR routine's merge gate", () => {
-	it.each(["docs/testing.md", "README.md", "app/routes/home.tsx", "app/components/phishsoc/Sparkline.tsx", "tests/dmarc/parse.test.ts"])(
+	it.each(["docs/testing.md", "README.md", "app/routes/home.tsx", "app/components/phishsoc/Sparkline.tsx", "tests/dmarc/geo.test.ts"])(
 		"passes a small change to %s",
 		(f) => expect(run([file(f)])).toEqual({ pass: true, sha: "abc", reasons: [], waiting: [] }),
 	);
@@ -48,6 +48,14 @@ describe("the PR routine's merge gate", () => {
 		"docs/routines/pr-merge.md",
 		"docs/security/THREAT_MODEL.md",
 		"tests/security/auth.test.ts",
+		"tests/dmarc/ingest.test.ts",
+		"tests/lib/send-risk-gate.test.ts",
+		"tests/lib/merge-gate.test.ts",
+		"tests/routes/acl-members.test.ts",
+		"tests/frontend/email-iframe.test.tsx",
+		"tests/frontend/step-up-confirm.test.ts",
+		"test/durableObject/any.test.ts",
+		"hub/tests/any.test.ts",
 		"tests/frontend/setup.ts",
 		"app/components/EmailIframe.tsx",
 		"app/components/email-panel/SafeLinkInspector.tsx",
@@ -71,7 +79,7 @@ describe("the PR routine's merge gate", () => {
 	);
 
 	it("stops new app files, deleted files, weaker tests and hidden diffs", () => {
-		const t = "tests/dmarc/parse.test.ts";
+		const t = "tests/dmarc/geo.test.ts";
 		expect(run([file("app/routes/new.tsx", "+x", { status: "added" })]).pass).toBe(false);
 		expect(run([file(t, "-x", { status: "removed" })]).pass).toBe(false);
 		expect(run([file(t, "-x", { additions: 0, deletions: 1 })]).pass).toBe(false);

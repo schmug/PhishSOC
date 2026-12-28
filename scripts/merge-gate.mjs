@@ -19,8 +19,10 @@ const OWNER_ID = 38227427; // schmug. Match the id, a login can be renamed.
 export const LOW_RISK = [
 	/^docs\/.+\.(md|png|jpg|svg)$/,
 	/^(README|CHANGELOG)\.md$/,
-	/^tests?\/.+\.(test\.tsx?|jsonl?|eml|txt)$/,
-	/^hub\/tests\/.+\.test\.ts$/,
+	// Tests start out risky, because many hold a security rule in place. These
+	// cover reports and display only, not the parsing of mail from outside.
+	/^tests\/(dmarc|tlsrpt|bimi|dnssec|mta-sts)\/(?!.*(ingest|parser|ruf))[^/]+\.test\.ts$/,
+	/^tests\/frontend\/(breadcrumb|cases-create-modal|dashboard|dmarc|domain-detail|domains-list|email-list-[a-z-]+|feedback|home|home-empty-state|shell-[a-z-]+|unified-inbox|verdict)\.test\.tsx?$/,
 	/^app\/index\.css$/,
 	/^app\/(components|routes)\/.+\.tsx$/,
 ];
@@ -30,9 +32,6 @@ export const RISKY = [
 	// What the docs promise about security, and how operators handle secrets.
 	/^docs\/security\//,
 	/^docs\/(security-policies|step-up-auth|secrets|sidecar-credentials|claude-trigger)\.md$/,
-	// The tests that hold the security pipeline and sign-in in place.
-	/^tests?\/security\//,
-	/^tests\/(mcp|agent|workers)\//,
 	// What Claude follows when it works here.
 	/(^|\/)CLAUDE\.md$/,
 	/^docs\/routines\//,
@@ -90,7 +89,7 @@ export function judge({ pr, files, checks }) {
 			no(`${bad} is not a low-risk file`);
 			continue;
 		}
-		const isTest = /^(tests?|hub\/tests)\//.test(f.filename);
+		const isTest = f.filename.startsWith("tests/");
 		const isApp = f.filename.startsWith("app/");
 		if (f.status === "removed") no(`${f.filename} is deleted`);
 		else if (isTest && f.deletions > f.additions) no(`${f.filename} loses more test lines than it gains`);
