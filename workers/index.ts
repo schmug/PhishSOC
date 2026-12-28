@@ -1952,6 +1952,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	const startedAtIso = new Date().toISOString();
 	const startedAtMs = Date.now();
 	let runRecorded = false;
+	let pipelineFailed = false;
 	try {
 		await stub.recordPipelineRunStart({
 			runId,
@@ -2013,6 +2014,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 				});
 		}
 	} catch (e) {
+		pipelineFailed = true;
 		console.error("Security pipeline failed:", (e as Error).message);
 		if (runRecorded) {
 			await stub
@@ -2110,7 +2112,9 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	// tightens the verdict (never downgrades). Enqueued via ctx.waitUntil
 	// so it doesn't block email receipt; failures are logged but don't
 	// propagate. Gated on the same `security.enabled` flag as the sync path.
-	let deepScan: Promise<string | null> | undefined;
+	// Undefined only when security is off. Null means it should have run and
+	// didn't finish, so nobody downstream takes the mail for scanned.
+	let deepScan: Promise<string | null> | undefined = pipelineFailed ? Promise.resolve(null) : undefined;
 	if (securityVerdict) {
 		try {
 			const settings = (await resolveMailboxSettings(env, mailboxId)).security;
@@ -2130,6 +2134,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 			);
 			ctx.waitUntil(deepScan);
 		} catch (e) {
+			deepScan = Promise.resolve(null);
 			console.error("deep-scan enqueue failed:", (e as Error).message);
 		}
 	}
