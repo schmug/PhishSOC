@@ -15,6 +15,7 @@ import { SecuritySettingsPanel } from "~/components/SecuritySettingsPanel";
 import { BlockedSendersPanel } from "~/components/BlockedSendersPanel";
 import { AclMembersPanel } from "~/components/AclMembersPanel";
 import { PasskeyPanel } from "~/components/PasskeyPanel";
+import { PushCard } from "~/components/PushCard";
 import {
 	HubSettingsPanel,
 	normalizeHubConfig,
@@ -587,6 +588,8 @@ export default function SettingsRoute() {
 
 				{/* Passkeys — per-user step-up for risky sends (#376). */}
 				<PasskeyPanel />
+
+				<PushCard mailboxId={mailboxId ?? ""} />
 
 				{/* Agent System Prompt */}
 				<div className="pp-card p-5">

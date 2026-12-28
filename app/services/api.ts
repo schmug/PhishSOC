@@ -144,8 +144,8 @@ function put<T>(url: string, body?: unknown) {
 	});
 }
 
-function del<T>(url: string) {
-	return request<T>(url, { method: "DELETE" });
+function del<T>(url: string, body?: unknown) {
+	return request<T>(url, { method: "DELETE", body: body != null ? JSON.stringify(body) : undefined });
 }
 
 // ---------- Typed response shapes ----------
@@ -240,6 +240,13 @@ const api = {
 		),
 	sendEmail: (mailboxId: string, email: unknown, confirmationToken?: string) =>
 		post<void>(`/api/v1/mailboxes/${mailboxId}/emails`, email, confirmOpts(confirmationToken)),
+	// Push notifications on this person's devices
+	getPush: (mailboxId: string) =>
+		get<{ publicKey: string | null; endpoints: string[] }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`),
+	enablePush: (mailboxId: string, subscription: PushSubscriptionJSON) =>
+		post<{ status: "on" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`, subscription),
+	disablePush: (mailboxId: string, endpoint: string) =>
+		del<{ status: "off" }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/push`, { endpoint }),
 	listSendRequests: (mailboxId: string, opts?: { signal?: AbortSignal }) =>
 		get<{ requests: SendRequest[] }>(sendRequestsBase(mailboxId), { signal: opts?.signal }),
 	getSendRequest: (mailboxId: string, id: string, opts?: { signal?: AbortSignal }) =>

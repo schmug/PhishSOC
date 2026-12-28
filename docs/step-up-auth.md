@@ -387,6 +387,12 @@ instead, and a person decides.
    To and Cc addresses and the link. It never has the subject, the body or Bcc. The bell in the app
    shows the count too. With `format: "json"` the payload is
    `{ event: "send_request", mailboxId, requestId, to, url }`.
+   Each person can also turn on push notifications for a mailbox on their own devices, on
+   the Send requests page or in the mailbox settings. On iPhone and iPad that needs the app on the
+   Home Screen. A push shows the mailbox and the To and Cc addresses, encrypted for that
+   device. It needs `RP_ORIGIN` and nothing else: the push key is made on first use
+   (`org/web-push-vapid.json` in R2). A device stops after 90 days without a visit from its
+   person, and when the mailbox ACL no longer lets them in.
 3. **Decide**, at `/mailbox/:mailboxId/send-requests/:requestId`:
    - **Approve** runs the normal step-up on the stored message, then sends it.
    - **Deny** takes an optional reason, which the client can read.

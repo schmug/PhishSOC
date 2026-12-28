@@ -37,6 +37,7 @@ import { useDashboardSummary } from "~/queries/dashboard";
 import { useDomainStats } from "~/queries/domains";
 import { useFolders } from "~/queries/folders";
 import { useMailbox, useMailboxes } from "~/queries/mailboxes";
+import { useForgetOtherPersonsPush } from "~/lib/push";
 import { useMe } from "~/queries/me";
 import { SYSTEM_FOLDER_IDS, getFolderDisplayName } from "shared/folders";
 import type { DomainMailboxRef, Folder, Mailbox } from "~/types";
@@ -609,6 +610,7 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 	// to Shell so the same hook covers both the desktop sidebar render and
 	// the mobile drawer render — only one fetch per page, not two.
 	const { data: me } = useMe();
+	useForgetOtherPersonsPush();
 
 	// Folder list for the dynamic sidebar nav (#366). Enabled only when a
 	// mailbox is active; the hook's `enabled: !!mailboxId` guard keeps other

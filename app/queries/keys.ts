@@ -37,6 +37,7 @@ export const queryKeys = {
 		list: (mailboxId: string) => ["send-requests", mailboxId] as const,
 		detail: (mailboxId: string, requestId: string) => ["send-requests", mailboxId, requestId] as const,
 	},
+	push: (mailboxId: string) => ["push", mailboxId] as const,
 	dashboard: (mailboxId: string) => ["dashboard", mailboxId] as const,
 	org: {
 		overview: ["org", "overview"] as const,

@@ -10,6 +10,7 @@ import AgentSidebar from "~/components/AgentSidebar";
 import ComposeEmail from "~/components/ComposeEmail";
 import Shell from "~/components/phishsoc/Shell";
 import { type MailboxEvent, useMailboxEvents } from "~/hooks/useMailboxEvents";
+import { currentPushEndpoint } from "~/lib/push";
 import { useMailbox } from "~/queries/mailboxes";
 import { queryKeys } from "~/queries/keys";
 import { useUIStore } from "~/hooks/useUIStore";
@@ -23,7 +24,7 @@ export default function MailboxRoute() {
 	const { closeSidebar, closePanel, closeComposeModal, closeAgentPanel } = useUIStore();
 
 	const handleMailboxEvent = useCallback(
-		(event: MailboxEvent) => {
+		async (event: MailboxEvent) => {
 			if (!mailboxId || event.type !== "new-email") return;
 			queryClient.invalidateQueries({ queryKey: ["emails", mailboxId] });
 			queryClient.invalidateQueries({ queryKey: queryKeys.folders.list(mailboxId) });
@@ -34,6 +35,11 @@ export default function MailboxRoute() {
 			if (typeof Notification === "undefined") return;
 			if (Notification.permission !== "granted") return;
 			if (typeof document !== "undefined" && document.visibilityState === "visible") return;
+
+			// Turning on push for send requests also grants this permission. It
+			// didn't ask for a pop-up on every new email, so show none there.
+			const push = await currentPushEndpoint().catch(() => null);
+			if (push) return;
 
 			try {
 				new Notification("New email", {

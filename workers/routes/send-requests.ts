@@ -16,6 +16,7 @@ import type { SendRequest } from "../durableObject/send-requests";
 import { getAccessIdentity, isInteractive, type AccessVariables } from "../lib/access-identity";
 import { attachmentObjectKey } from "../lib/attachments";
 import { stripHtmlToText } from "../lib/email-helpers";
+import { callerGroupsFromJwt } from "../lib/mailbox-acl";
 import { requireMailbox, type MailboxContext } from "../lib/mailbox";
 import { checkSendRequestBody } from "../lib/send-request-body";
 import { approveSendRequest, assessSendRequest, deleteRequestAttachments } from "../lib/send-requests";
@@ -54,6 +55,10 @@ sendRequestRoutes.get("/send-requests", async (c) => {
 });
 
 sendRequestRoutes.get("/send-requests/:requestId", async (c) => {
+	const email = getAccessIdentity(c)?.email;
+	if (email) {
+		await c.var.mailboxStub.refreshPushDevices(email, callerGroupsFromJwt(c.req.header("cf-access-jwt-assertion")));
+	}
 	const mailboxId = c.req.param("mailboxId" as never) as string;
 	const request = await c.var.mailboxStub.getSendRequest(c.req.param("requestId"));
 	if (!request) return c.json(NOT_FOUND, 404);
