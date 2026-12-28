@@ -45,6 +45,7 @@ describe("the PR routine's merge gate", () => {
 		"tests/lib/../../workers/index.ts",
 		"CLAUDE.md",
 		"app/CLAUDE.md",
+		"docs/routines/pr-merge.md",
 		"docs/security/THREAT_MODEL.md",
 		"tests/security/auth.test.ts",
 		"tests/frontend/setup.ts",

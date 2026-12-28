@@ -257,7 +257,8 @@ The "phishsoc single pr" routine reads each `claude/*` PR and may merge it
 without a person only when the gate passes. Merging to `main` deploys, so the
 gate fails closed: `LOW_RISK` in that script names the files a routine may
 merge (most docs, most tests, display-only app screens), `RISKY` wins over it,
-and a file neither names is risky.
+and a file neither names is risky. The routine's steps are in
+`docs/routines/pr-merge.md`.
 
 - Run the gate from a checkout of `main`, never from the PR's branch.
 - Never widen `LOW_RISK` or shrink `RISKY` to get a PR through. The script is

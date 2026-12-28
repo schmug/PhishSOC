@@ -33,7 +33,9 @@ export const RISKY = [
 	// The tests that hold the security pipeline and sign-in in place.
 	/^tests?\/security\//,
 	/^tests\/(mcp|agent|workers)\//,
+	// What Claude follows when it works here.
 	/(^|\/)CLAUDE\.md$/,
+	/^docs\/routines\//,
 	// Shows mail written by strangers.
 	/^app\/components\/(EmailIframe|EmailPanel|EmailAttachmentList|RichTextEditor)\.tsx$/,
 	/^app\/components\/email-panel\//,
