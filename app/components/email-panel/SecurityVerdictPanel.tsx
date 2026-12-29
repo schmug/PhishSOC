@@ -74,6 +74,8 @@ function VerdictCard({ email, pad }: { email: Email; pad: string }) {
 	if (!verdict) return null;
 	const trace = parseStageTrace(email.stage_trace);
 
+	// Once the deep scan has flagged the message, that result is shown instead.
+	const notScanned = verdict.scan_failed === true && verdict.action === "tag";
 	const { borderClass, bgClass, iconColorClass, icon, headline } = ui(
 		verdict.action,
 	);
@@ -99,16 +101,22 @@ function VerdictCard({ email, pad }: { email: Email; pad: string }) {
 					aria-controls={contentId}
 				>
 					<span className={iconColorClass}>{icon}</span>
-					<span className="font-medium text-ink">{headline}</span>
+					<span className="font-medium text-ink">
+						{notScanned ? "Not scanned" : headline}
+					</span>
 					{triageTag && (
 						<span className="text-xs rounded-full bg-paper-3 px-1.5 py-0.5 text-ink-3">
 							{triageTag}
 						</span>
 					)}
-					<span className="text-xs text-ink-3 ml-1">
-						score {verdict.score}/100
-					</span>
-					<ConfidenceChip confidence={verdict.confidence} />
+					{!notScanned && (
+						<>
+							<span className="text-xs text-ink-3 ml-1">
+								score {verdict.score}/100
+							</span>
+							<ConfidenceChip confidence={verdict.confidence} />
+						</>
+					)}
 					<span className="ml-auto text-ink-3">
 						{expanded ? <CaretUpIcon size={16} /> : <CaretDownIcon size={16} />}
 					</span>
@@ -117,15 +125,17 @@ function VerdictCard({ email, pad }: { email: Email; pad: string }) {
 					<div id={contentId} className="px-3 pb-3 pt-0 space-y-2">
 						<div className="text-ink">{verdict.explanation}</div>
 
-						<div className="flex flex-wrap gap-1.5">
-							<AuthChip label="SPF" value={verdict.auth.spf} />
-							<AuthChip label="DKIM" value={verdict.auth.dkim} />
-							<AuthChip label="DMARC" value={verdict.auth.dmarc} />
-							<ClassifierChip
-								label={verdict.classification.label}
-								confidence={verdict.classification.confidence}
-							/>
-						</div>
+						{!verdict.scan_failed && (
+							<div className="flex flex-wrap gap-1.5">
+								<AuthChip label="SPF" value={verdict.auth.spf} />
+								<AuthChip label="DKIM" value={verdict.auth.dkim} />
+								<AuthChip label="DMARC" value={verdict.auth.dmarc} />
+								<ClassifierChip
+									label={verdict.classification.label}
+									confidence={verdict.classification.confidence}
+								/>
+							</div>
+						)}
 
 						{verdict.classification.reasoning && (
 							<div className="text-xs text-ink-3 italic">

@@ -26,6 +26,7 @@ import { MailboxSettings, NewEmailWebhookSettings, SidecarSettings } from "../sh
 import { mcpAccessCeiling, mcpAccessDefault, mcpTierCeiling, parseMcpScope } from "./mcp/scope";
 import { ClaudeTriggerSettings } from "../shared/claude-trigger";
 import { runSecurityPipeline, type FinalVerdict } from "./security";
+import { recordScanFailure } from "./security/scan-failure";
 import { resolveRelayPolicy } from "./lib/relay-policy";
 import { relayAfterVerdict } from "./lib/gateway-relay";
 import {
@@ -2034,6 +2035,18 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 		}
 	}
 
+	// The relay below keeps its own rule for mail without a verdict (relay it).
+	const relayVerdict = securityVerdict;
+	// No verdict because the scan threw: mark the message as not scanned.
+	if (pipelineFailed && !securityVerdict && blockSettings?.security?.enabled !== false) {
+		securityVerdict = await recordScanFailure(
+			stub,
+			messageId,
+			parsedEmail.html || parsedEmail.text || "",
+			blockSettings?.security?.thresholds?.tag,
+		);
+	}
+
 	// Inline gateway relay (issue #32). When this mailbox's domain has an
 	// enabled relay policy, the verdict decides whether the message ALSO
 	// relays to the backend MX. Storage above is untouched — relay is
@@ -2048,7 +2061,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 			env,
 			ctx,
 			raw: new Uint8Array(normalized.rawEmail),
-			verdict: securityVerdict,
+			verdict: relayVerdict,
 			policy: relayPolicy,
 			envelopeFrom: normalized.envelopeFrom ?? "",
 			rcptTo: mailboxId,
@@ -2125,7 +2138,10 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 							`deep-scan ${messageId}: +${r.added_score} → ${r.final_action} (${r.reasons.slice(0, 3).join("; ")})`,
 						);
 					}
-					return r.final_action;
+					// After a failed scan only a quarantine or block says anything; the
+					// rest would tell the readers below that the mail was scanned.
+					const flagged = r.final_action === "quarantine" || r.final_action === "block";
+					return pipelineFailed && !flagged ? null : r.final_action;
 				},
 				(e) => {
 					console.error("deep-scan failed:", (e as Error).message);

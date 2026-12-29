@@ -19,6 +19,11 @@ describe("verdictActionToPill", () => {
 		expect(verdictActionToPill("tag")).toEqual({ tone: "suspect", label: "Suspicious" });
 	});
 
+	it("says so when the scan failed, unless the mail was quarantined since", () => {
+		expect(verdictActionToPill("tag", true)?.label).toBe("Not scanned");
+		expect(verdictActionToPill("quarantine", true)?.label).toBe("Quarantined");
+	});
+
 	it("returns null for allow (no pill on clean rows)", () => {
 		expect(verdictActionToPill("allow")).toBeNull();
 	});
