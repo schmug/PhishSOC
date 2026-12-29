@@ -9,7 +9,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import type { SqlLike } from "../../workers/durableObject/catchall-intel";
-import { _getThreadedEmailsImpl } from "../../workers/durableObject/threaded-emails";
+import { _countThreadedEmailsImpl, _getThreadedEmailsImpl } from "../../workers/durableObject/threaded-emails";
 
 type Seed = { id: string; date: string; thread_id?: string; folder_id?: string; read?: number; subject?: string };
 
@@ -21,7 +21,8 @@ function makeDb(rows: Seed[]): SqlLike {
 		CREATE TABLE emails (
 			id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, subject TEXT, sender TEXT, recipient TEXT,
 			date TEXT, read INTEGER DEFAULT 0, starred INTEGER DEFAULT 0, body TEXT,
-			in_reply_to TEXT, email_references TEXT, thread_id TEXT
+			in_reply_to TEXT, email_references TEXT, thread_id TEXT,
+			security_verdict TEXT, security_score INTEGER, snippet TEXT
 		);
 	`);
 	const ins = db.prepare(
@@ -80,5 +81,61 @@ describe("_getThreadedEmailsImpl", () => {
 			before: { date: "2026-09-01T11:00:00.000Z", id: "m2" },
 		});
 		expect(next.map((r) => r.id)).toEqual(["x"]);
+	});
+
+	const list = (sql: SqlLike) => _getThreadedEmailsImpl(sql, { folder: "inbox", limit: 10, offset: 0 });
+
+	it("counts each message once when a thread's subject changes (#722)", () => {
+		const sql = makeDb([
+			{ id: "m1", date: T10, thread_id: "t1", subject: "Quote" },
+			{ id: "m2", date: T12, thread_id: "t1", subject: "Invoice" },
+		]);
+		expect(list(sql).map((r) => [r.id, r.thread_count, r.thread_unread_count])).toEqual([["m2", 2, 2]]);
+		expect(_countThreadedEmailsImpl(sql, "inbox")).toBe(1);
+	});
+
+	it("groups legacy rows without a thread by subject, and counts them the same way", () => {
+		const sql = makeDb([
+			{ id: "m1", date: T10, subject: "Hello" },
+			{ id: "m2", date: T12, subject: "Re: Hello" },
+			{ id: "m3", date: T12, subject: "" },
+			{ id: "m4", date: T12, subject: "" },
+		]);
+		const rows = list(sql);
+		expect(rows.map((r) => [r.id, r.thread_count])).toEqual([["m4", 1], ["m3", 1], ["m2", 2]]);
+		expect(_countThreadedEmailsImpl(sql, "inbox")).toBe(rows.length);
+	});
+
+	it("shows the higher id when two messages of a thread share a time (#728)", () => {
+		const sql = makeDb([
+			{ id: "m2", date: T12, thread_id: "t1", subject: "Hello" },
+			{ id: "m1", date: T12, thread_id: "t1", subject: "Hello" },
+		]);
+		expect(list(sql).map((r) => r.id)).toEqual(["m2"]);
+	});
+
+	it("needs a reply only when they answered us last, and flags drafts", () => {
+		const newsletter = { id: "n1", date: T10, thread_id: "n", read: 1 };
+		const ours = { id: "s1", date: T10, thread_id: "t1", folder_id: "sent", read: 1, subject: "Hi" };
+		const theirs = { id: "r1", date: T12, thread_id: "t1", read: 1, subject: "Re: Hi" };
+		const flags = (rows: Seed[]) => list(makeDb(rows)).map((r) => [r.id, r.needs_reply, r.has_draft]);
+		expect(flags([newsletter, ours, theirs])).toEqual([["r1", true, false], ["n1", false, false]]);
+		const draft = { id: "d1", date: "2026-09-01T13:00:00.000Z", thread_id: "t1", folder_id: "draft", read: 1, subject: "Re: Hi" };
+		expect(flags([ours, theirs, draft])).toEqual([["r1", false, true]]);
+	});
+
+	it("returns the row's verdict (#721) and saves a plain-text snippet", () => {
+		const sql = makeDb([{ id: "e", date: T10 }]);
+		sql.exec(
+			`UPDATE emails SET body = ?, security_verdict = '{"action":"tag"}', security_score = 40`,
+			`<html><head><style>${".a{color:red}".repeat(200)}</style></head><body><p>Your order&nbsp;shipped &amp; is on its way</p></body></html>`,
+		);
+		expect(list(sql)[0]).toMatchObject({
+			security_verdict: '{"action":"tag"}',
+			security_score: 40,
+			snippet: "Your order shipped & is on its way",
+		});
+		sql.exec(`UPDATE emails SET body = 'changed'`);
+		expect(list(sql)[0].snippet).toBe("Your order shipped & is on its way");
 	});
 });

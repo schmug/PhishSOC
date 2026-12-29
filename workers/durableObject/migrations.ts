@@ -820,7 +820,28 @@ export const mailboxMigrations: Migration[] = [
 		name: "40_push_new_mail",
 		sql: `ALTER TABLE push_subscriptions ADD COLUMN new_mail INTEGER NOT NULL DEFAULT 0;`,
 	},
-
+	{
+		name: "41_email_snippet",
+		sql: `ALTER TABLE emails ADD COLUMN snippet TEXT;`,
+	},
+	{
+		// Replies used to start a second conversation named after the Message-ID
+		// they answered. Join them to the one holding that message.
+		name: "42_join_split_threads",
+		sql: `
+            CREATE INDEX IF NOT EXISTS idx_emails_message_id ON emails(message_id);
+            UPDATE emails SET thread_id = (
+                SELECT COALESCE(root.thread_id, root.id) FROM emails root
+                WHERE root.message_id = emails.thread_id AND root.folder_id NOT IN ('quarantine', 'spam')
+                ORDER BY root.date LIMIT 1
+            )
+            WHERE folder_id NOT IN ('quarantine', 'spam')
+                AND EXISTS (
+                    SELECT 1 FROM emails root
+                    WHERE root.message_id = emails.thread_id AND root.folder_id NOT IN ('quarantine', 'spam')
+                );
+        `,
+	},
 ];
 
 /**

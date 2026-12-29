@@ -33,6 +33,27 @@ const NAMED_ENTITIES: Record<string, string> = {
 	quot: '"',
 	apos: "'",
 	nbsp: " ",
+	ensp: " ",
+	emsp: " ",
+	thinsp: " ",
+	ndash: "–",
+	mdash: "—",
+	hellip: "…",
+	lsquo: "‘",
+	rsquo: "’",
+	ldquo: "“",
+	rdquo: "”",
+	bull: "•",
+	middot: "·",
+	copy: "©",
+	reg: "®",
+	trade: "™",
+	// Invisible: newsletters pad their preview line with these.
+	shy: "",
+	zwnj: "",
+	zwj: "",
+	lrm: "",
+	rlm: "",
 };
 
 /** Highest valid Unicode code point. */

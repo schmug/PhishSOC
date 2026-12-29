@@ -87,6 +87,8 @@ import { emptyTlsRptPosture, fetchTlsRptPosture } from "./tlsrpt/posture";
 import { emptyDkimPosture, fetchDkimPosture, mergeDkimPosture, probeDkimSelectors } from "./dkim/posture";
 import { emptyDnssecPosture, fetchDnssecPosture } from "./dnssec/posture";
 import { listTextModels } from "./lib/text-models";
+import { skipsAutoDraft } from "./lib/auto-draft";
+import { goesToSpam } from "./security/spam-routing";
 import { fetchHubCorroborationCount } from "./intel/hub-corroboration";
 import { loadHubCredentials } from "./lib/hub-config";
 import { getOwnedDomains } from "./providers/cf-routing";
@@ -1121,7 +1123,7 @@ app.post("/api/v1/mailboxes", async (c) => {
 	const defaultSettings = { fromName: name, forwarding: { enabled: false, email: "" }, signature: { enabled: false, text: "" }, autoReply: { enabled: false, subject: "", message: "" } };
 	// #106 acceptance criterion 6 applies on create too: a fresh mailbox
 	// whose initial PUT-payload includes the rendered form defaults
-	// (`agentModel: "@cf/moonshotai/kimi-k2.5"`, `autoDraft: { enabled: true }`)
+	// (`agentModel: DEFAULT_AGENT_MODEL`, `autoDraft: { enabled: true }`)
 	// must NOT silently shadow every org-level value on the very first
 	// write. defaultSettings (per-mailbox identity fields) is layered AFTER
 	// the strip so fromName/signature/forwarding/autoReply still get
@@ -1729,6 +1731,9 @@ export interface ReceiveEmailResult {
 	blocked?: ReceiveBlocked;
 }
 
+/** How far back a reply can be matched to sent mail by subject. */
+const SENT_REPLY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
 /**
  * Process a normalised inbound message through the full pipeline:
  * DO storage → security scoring → async deep-scan → agent auto-draft.
@@ -1819,7 +1824,33 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	const inReplyTo = parsedEmail.inReplyTo ? extractMsgId(parsedEmail.inReplyTo) : null;
 	const emailReferences = parsedEmail.references ? parsedEmail.references.split(/\s+/).filter(Boolean).map(extractMsgId) : [];
 	let threadId = emailReferences[0] || inReplyTo || messageId;
+	/** From:-aligned authentication reported by a server the operator trusts. */
+	const fromIsAuthenticated = async () => {
+		const { security } = await resolveMailboxSettings(env, mailboxId);
+		const auth = parseAuthResults(parsedEmail.headers, { trustedAuthservIds: security.trusted_authserv_ids });
+		return auth.dmarc === "pass" && auth.trusted === true;
+	};
 	let subjectMatchedThread = false;
+	let joinedThread = false;
+
+	// A reply joins the conversation holding the message it answers. Mail the
+	// user blocked to Spam never joins one.
+	if ((inReplyTo || emailReferences.length > 0) && !spamRule) {
+		try {
+			let known: string | null = await (stub as any).findThreadForReferences(inReplyTo, emailReferences);
+			if (!known && parsedEmail.from?.address && (await fromIsAuthenticated())) {
+				// Mail sent before we stored the Message-ID the email service gives it.
+				const since = new Date(Date.now() - SENT_REPLY_WINDOW_MS).toISOString();
+				known = await (stub as any).findSentThreadForReply(parsedEmail.subject || "", parsedEmail.from.address, since);
+			}
+			if (known) {
+				threadId = known;
+				joinedThread = true;
+			}
+		} catch (e) {
+			console.error("reply thread lookup failed:", (e as Error).message);
+		}
+	}
 
 	// Blocklist `spam` mail never subject-merges into an existing (Inbox)
 	// thread — the blocked sender must not reappear inside a conversation.
@@ -1835,13 +1866,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 		// trusted gate, a forged Authentication-Results header claiming
 		// dmarc=pass is honored on default deployments (empty
 		// trusted_authserv_ids).
-		const { security } = await resolveMailboxSettings(env, mailboxId);
-		const authVerdict = parseAuthResults(parsedEmail.headers, {
-			trustedAuthservIds: security.trusted_authserv_ids,
-		});
-		const senderIsAuthenticated =
-			authVerdict.dmarc === "pass" && authVerdict.trusted === true;
-		if (senderIsAuthenticated) {
+		if (await fromIsAuthenticated()) {
 			const subjectThread = await (stub as any).findThreadBySubject(parsedEmail.subject || "", parsedEmail.from?.address || undefined);
 			if (subjectThread) {
 				threadId = subjectThread;
@@ -1990,7 +2015,7 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 		securityVerdict = result.verdict;
 		if (securityVerdict?.action === "quarantine" || securityVerdict?.action === "block") {
 			await stub.moveEmail(messageId, Folders.QUARANTINE);
-			if (subjectMatchedThread) {
+			if (subjectMatchedThread || joinedThread) {
 				await (stub as any).detachEmailFromThread(messageId);
 			}
 		}
@@ -2032,6 +2057,25 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 						(err as Error).message,
 					);
 				});
+		}
+	}
+
+	// Confident spam skips the Inbox (issue #736). Sidecar mail stays put: its
+	// real inbox is the provider's.
+	let filedAsSpam = false;
+	if (securityVerdict?.classification?.label === "spam" && !spamRule && !normalized.providerMessageId) {
+		try {
+			const { security } = await resolveMailboxSettings(env, mailboxId);
+			const sender = parsedEmail.from?.address;
+			filedAsSpam =
+				goesToSpam(securityVerdict, {
+					minConfidence: security.spam_folder_min_confidence,
+					learningMode: security.learning_mode,
+					knownContact: await (stub as any).isKnownContact(sender ?? "", joinedThread ? threadId : null),
+				}) && (await stub.moveEmail(messageId, Folders.SPAM));
+			if (filedAsSpam && (subjectMatchedThread || joinedThread)) await (stub as any).detachEmailFromThread(messageId);
+		} catch (e) {
+			console.error("spam filing failed:", (e as Error).message);
 		}
 	}
 
@@ -2081,7 +2125,9 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	const finalFolder =
 		securityVerdict?.action === "quarantine" || securityVerdict?.action === "block"
 			? Folders.QUARANTINE
-			: inboundFolder;
+			: filedAsSpam
+				? Folders.SPAM
+				: inboundFolder;
 	try {
 		await stub.notifyNewEmail(messageId, finalFolder);
 	} catch (e) {
@@ -2209,9 +2255,15 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	// org > default). The security pipeline above always runs; only the
 	// agent's onNewEmail fetch is skipped when the operator has disabled
 	// auto-draft for this mailbox (or for the org as a whole).
-	// Never auto-draft replies to mail the user blocked to Spam.
+	// Never auto-draft replies to mail the user blocked to Spam, or to mail
+	// nobody expects an answer to.
 	const mailboxSettings = await resolveMailboxSettings(env, mailboxId);
-	if (spamRule || mailboxSettings.raw?.sidecar || !mailboxSettings.autoDraft.enabled) {
+	const noAnswerExpected = skipsAutoDraft({
+		sender: parsedEmail.from?.address,
+		headers: parsedEmail.headers,
+		label: securityVerdict?.classification?.label,
+	});
+	if (spamRule || noAnswerExpected || mailboxSettings.raw?.sidecar || !mailboxSettings.autoDraft.enabled) {
 		return result;
 	}
 

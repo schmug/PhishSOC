@@ -12,18 +12,38 @@
  */
 
 import type { SqlLike } from "./catchall-intel";
+import { _withSnippets } from "./snippets";
 
 /**
  * SQL expression to normalize email subjects by stripping common
  * reply/forward prefixes (Re:, Fwd:, FW:, AW:, WG:, Réf:, SV:).
  * Used for conversation grouping. Hardcoded to the `subject` column.
  */
-export const NORMALIZED_SUBJECT_SQL = `LOWER(TRIM(
+const NORMALIZED_SUBJECT_SQL = `LOWER(TRIM(
 	REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
 		LOWER(subject),
 		'aw: ', ''), 'wg: ', ''), 'réf: ', ''), 'sv: ', ''),
 		're: ', ''), 'fwd: ', ''), 'fw: ', '')
 ))`;
+
+/** Maps each thread in `folder_emails` to its conversation. Shared so the list and its count agree. */
+const CONVERSATIONS_CTE = `
+		subject_groups AS (
+			SELECT
+				raw_thread_id,
+				thread_id,
+				CASE WHEN normalized_subject != '' THEN MIN(raw_thread_id) OVER (PARTITION BY normalized_subject)
+					ELSE raw_thread_id END as subject_group
+			FROM folder_emails
+		),
+		-- One row per thread, or joining on it counts a thread's messages twice.
+		thread_to_conversation AS (
+			SELECT
+				raw_thread_id,
+				CASE WHEN MAX(thread_id IS NOT NULL) THEN raw_thread_id ELSE MIN(subject_group) END as conversation_id
+			FROM subject_groups
+			GROUP BY raw_thread_id
+		)`;
 
 export type ThreadedCursor = { date: string; id: string };
 
@@ -39,6 +59,8 @@ export type ThreadedEmailRow = {
 	folder_id: string;
 	in_reply_to: string | null;
 	email_references: string | null;
+	security_verdict: string | null;
+	security_score: number | null;
 	snippet: string | null;
 	thread_count: number;
 	thread_unread_count: number;
@@ -60,17 +82,7 @@ export function _getThreadedEmailsImpl(
 			FROM emails
 			WHERE folder_id = (SELECT id FROM folders WHERE name = ?1 OR id = ?1 LIMIT 1)
 		),
-		thread_to_conversation AS (
-			SELECT
-				raw_thread_id,
-				normalized_subject,
-				CASE
-					WHEN thread_id IS NOT NULL THEN raw_thread_id
-					ELSE MIN(raw_thread_id) OVER (PARTITION BY normalized_subject)
-				END as conversation_id
-			FROM folder_emails
-			GROUP BY raw_thread_id, normalized_subject, thread_id
-		),
+		${CONVERSATIONS_CTE},
 		all_emails_with_conversation AS (
 			SELECT
 				e.*,
@@ -86,7 +98,8 @@ export function _getThreadedEmailsImpl(
 				SUM(CASE WHEN read = 0 THEN 1 ELSE 0 END) as thread_unread_count,
 				SUM(CASE WHEN read = 1 THEN 1 ELSE 0 END) as thread_read_count,
 				GROUP_CONCAT(DISTINCT sender) as participants,
-				SUM(CASE WHEN folder_id = (SELECT id FROM folders WHERE name = 'draft' LIMIT 1) THEN 1 ELSE 0 END) as has_draft
+				SUM(CASE WHEN folder_id = 'draft' THEN 1 ELSE 0 END) as has_draft,
+				SUM(CASE WHEN folder_id = 'sent' THEN 1 ELSE 0 END) as sent_count
 			FROM all_emails_with_conversation
 			WHERE conversation_id IN (
 				SELECT DISTINCT conversation_id FROM all_emails_with_conversation
@@ -98,7 +111,7 @@ export function _getThreadedEmailsImpl(
 			SELECT
 				conversation_id,
 				folder_id,
-				ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY date DESC) as rn
+				ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY date DESC, id DESC) as rn
 			FROM all_emails_with_conversation
 		),
 		latest_in_folder AS (
@@ -107,7 +120,7 @@ export function _getThreadedEmailsImpl(
 				COALESCE(tc.conversation_id, fe.raw_thread_id) as conversation_id,
 				ROW_NUMBER() OVER (
 					PARTITION BY COALESCE(tc.conversation_id, fe.raw_thread_id)
-					ORDER BY fe.date DESC
+					ORDER BY fe.date DESC, fe.id DESC
 				) as rn
 			FROM folder_emails fe
 			LEFT JOIN thread_to_conversation tc
@@ -117,10 +130,12 @@ export function _getThreadedEmailsImpl(
 			lif.id, lif.subject, lif.sender, lif.recipient, lif.date,
 			lif.read, lif.starred, lif.thread_id, lif.folder_id,
 			lif.in_reply_to, lif.email_references,
-			SUBSTR(lif.body, 1, 300) as snippet,
+			lif.security_verdict, lif.security_score, lif.snippet,
 			cs.thread_count, cs.thread_unread_count, cs.participants,
-			CASE WHEN lmc.folder_id != (SELECT id FROM folders WHERE name = 'sent' LIMIT 1)
-				AND lmc.folder_id != (SELECT id FROM folders WHERE name = 'draft' LIMIT 1)
+			-- They answered us last. A first message we never answered isn't
+			-- counted, or every newsletter would need a reply.
+			CASE WHEN lmc.folder_id NOT IN ('sent', 'draft')
+				AND cs.sent_count > 0
 				AND cs.thread_read_count > 0
 				THEN 1 ELSE 0 END as needs_reply,
 			CASE WHEN cs.has_draft > 0 THEN 1 ELSE 0 END as has_draft
@@ -129,8 +144,8 @@ export function _getThreadedEmailsImpl(
 		LEFT JOIN latest_message_per_conversation lmc
 			ON lmc.conversation_id = lif.conversation_id AND lmc.rn = 1
 		WHERE lif.rn = 1
-			AND (?4 IS NULL OR lif.date < ?4 OR (lif.date = ?4 AND lif.id < ?5)) -- CHANGED: keyset cursor
-		ORDER BY lif.date DESC, lif.id DESC -- CHANGED: id tie-break
+			AND (?4 IS NULL OR lif.date < ?4 OR (lif.date = ?4 AND lif.id < ?5))
+		ORDER BY lif.date DESC, lif.id DESC
 		LIMIT ?2 OFFSET ?3`,
 		q.folder,
 		q.limit,
@@ -139,7 +154,7 @@ export function _getThreadedEmailsImpl(
 		q.before?.id ?? null,
 	);
 
-	return [...result].map((row: any) => ({
+	return _withSnippets(sql, [...result] as any[]).map((row: any) => ({
 		...row,
 		read: !!row.read,
 		starred: !!row.starred,
@@ -149,4 +164,25 @@ export function _getThreadedEmailsImpl(
 		needs_reply: !!row.needs_reply,
 		has_draft: !!row.has_draft,
 	}));
+}
+
+/** Conversations in a non-draft folder, grouped like the list above. */
+export function _countThreadedEmailsImpl(sql: SqlLike, folder: string): number {
+	const row = [
+		...sql.exec<{ total: number }>(
+			`WITH
+			folder_emails AS (
+				SELECT
+					COALESCE(thread_id, id) as raw_thread_id,
+					thread_id,
+					${NORMALIZED_SUBJECT_SQL} as normalized_subject
+				FROM emails
+				WHERE folder_id = (SELECT id FROM folders WHERE name = ?1 OR id = ?1 LIMIT 1)
+			),
+			${CONVERSATIONS_CTE}
+			SELECT COUNT(DISTINCT conversation_id) as total FROM thread_to_conversation`,
+			folder,
+		),
+	][0];
+	return Number(row?.total ?? 0);
 }

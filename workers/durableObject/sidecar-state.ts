@@ -196,7 +196,7 @@ export function _markBodiesReapedImpl(sql: SqlLike, ids: string[], reapedAtIso: 
 	if (ids.length === 0) return 0;
 	let n = 0;
 	for (const id of ids) {
-		sql.exec(`UPDATE emails SET body = '', body_reaped_at = ? WHERE id = ? AND body_reaped_at IS NULL`, reapedAtIso, id);
+		sql.exec(`UPDATE emails SET body = '', snippet = '', body_reaped_at = ? WHERE id = ? AND body_reaped_at IS NULL`, reapedAtIso, id);
 		sql.exec(`DELETE FROM attachments WHERE email_id = ?`, id);
 		n += 1;
 	}

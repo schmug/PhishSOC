@@ -69,10 +69,17 @@ import {
 	type SendRequestMessage,
 } from "./send-requests";
 import {
+	_countThreadedEmailsImpl,
 	_getThreadedEmailsImpl,
-	NORMALIZED_SUBJECT_SQL,
 	type ThreadedCursor,
 } from "./threaded-emails";
+import { _withSnippets, plainSnippet } from "./snippets";
+import {
+	_findSentThreadForReplyImpl,
+	_findThreadForReferencesImpl,
+	_isKnownContactImpl,
+	_setSentMessageIdImpl,
+} from "./threading";
 
 const ALLOWED_SORT_COLUMNS = [
 	"id",
@@ -293,7 +300,7 @@ export class MailboxDO extends DurableObject<Env> {
 				security_verdict: schema.emails.security_verdict,
 				security_score: schema.emails.security_score,
 				security_explanation: schema.emails.security_explanation,
-				snippet: sql<string>`SUBSTR(${schema.emails.body}, 1, 300)`,
+				snippet: schema.emails.snippet,
 			})
 			.from(schema.emails)
 			.where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -302,7 +309,7 @@ export class MailboxDO extends DurableObject<Env> {
 			.offset(offset)
 			.all();
 
-		return result.map((email) => ({
+		return _withSnippets(this.ctx.storage.sql as SqlLike, result).map((email) => ({
 			...email,
 			read: !!email.read,
 			starred: !!email.starred,
@@ -354,6 +361,10 @@ export class MailboxDO extends DurableObject<Env> {
 
 		const offset = (page - 1) * limit;
 
+		if (before && folder === Folders.DRAFT) {
+			throw new Error("getThreadedEmails: drafts have no cursor paging");
+		}
+
 		// Thread grouping strategy:
 		// For DRAFT folder: group by in_reply_to (the email being replied to).
 		//   This ensures reply-drafts to different emails stay separate, even if
@@ -396,7 +407,7 @@ export class MailboxDO extends DurableObject<Env> {
 					lp.id, lp.subject, lp.sender, lp.recipient, lp.date,
 					lp.read, lp.starred, lp.thread_id, lp.folder_id,
 					lp.in_reply_to, lp.email_references,
-					SUBSTR(lp.body, 1, 300) as snippet,
+					lp.snippet,
 					ds.thread_count, ds.thread_unread_count, ds.participants
 				FROM latest_per_group lp
 				JOIN draft_stats ds ON lp.draft_group_key = ds.draft_group_key
@@ -408,7 +419,7 @@ export class MailboxDO extends DurableObject<Env> {
 				offset,
 			);
 
-			const rows = [...result];
+			const rows = _withSnippets(this.ctx.storage.sql as SqlLike, [...result] as any[]);
 			return rows.map((row: any) => ({
 				...row,
 				read: !!row.read,
@@ -448,34 +459,7 @@ export class MailboxDO extends DurableObject<Env> {
 			return row?.total ?? 0;
 		}
 
-		const row = [
-			...this.ctx.storage.sql.exec(
-				`WITH
-				folder_emails AS (
-					SELECT
-						COALESCE(thread_id, id) as raw_thread_id,
-						thread_id,
-					${NORMALIZED_SUBJECT_SQL} as normalized_subject
-					FROM emails
-					WHERE folder_id = (SELECT id FROM folders WHERE name = ?1 OR id = ?1 LIMIT 1)
-				),
-				thread_to_conversation AS (
-					SELECT
-						raw_thread_id,
-						CASE
-							WHEN thread_id IS NOT NULL THEN raw_thread_id
-							WHEN normalized_subject != '' THEN MIN(raw_thread_id) OVER (PARTITION BY normalized_subject)
-							ELSE raw_thread_id
-						END as conversation_id
-					FROM folder_emails
-					GROUP BY raw_thread_id, normalized_subject, thread_id
-				)
-				SELECT COUNT(DISTINCT conversation_id) as total
-				FROM thread_to_conversation`,
-				folder,
-			),
-		][0] as { total: number } | undefined;
-		return row?.total ?? 0;
+		return _countThreadedEmailsImpl(this.ctx.storage.sql as SqlLike, folder);
 	}
 
 	// ── Single email operations (Drizzle) ───────────────────────────
@@ -884,8 +868,7 @@ export class MailboxDO extends DurableObject<Env> {
 		const query = `
 			SELECT e.id, e.subject, e.sender, e.recipient, e.cc, e.bcc, e.date,
 				e.read, e.starred, e.in_reply_to, e.email_references,
-				e.thread_id, e.folder_id,
-				SUBSTR(e.body, 1, 300) as snippet,
+				e.thread_id, e.folder_id, e.security_verdict, e.snippet,
 				f.name as folder_name
 			FROM emails e
 			LEFT JOIN folders f ON e.folder_id = f.id
@@ -894,7 +877,7 @@ export class MailboxDO extends DurableObject<Env> {
 		params.push(limit, offset);
 
 		const result = this.ctx.storage.sql.exec(query, ...params);
-		return [...result].map((row: any) => ({
+		return _withSnippets(this.ctx.storage.sql as SqlLike, [...result] as any[]).map((row: any) => ({
 			...row,
 			read: !!row.read,
 			starred: !!row.starred,
@@ -918,6 +901,22 @@ export class MailboxDO extends DurableObject<Env> {
 	}
 
 	// ── Threading helpers (raw SQL) ─────────────────────────────────
+
+	async findThreadForReferences(inReplyTo: string | null, references: string[]) {
+		return _findThreadForReferencesImpl(this.ctx.storage.sql as SqlLike, inReplyTo, references);
+	}
+
+	async findSentThreadForReply(subject: string, sender: string, sinceIso: string) {
+		return _findSentThreadForReplyImpl(this.ctx.storage.sql as SqlLike, subject, sender, sinceIso);
+	}
+
+	async setSentMessageId(emailId: string, messageId: string): Promise<void> {
+		_setSentMessageIdImpl(this.ctx.storage.sql as SqlLike, emailId, messageId);
+	}
+
+	async isKnownContact(address: string, threadId: string | null) {
+		return _isKnownContactImpl(this.ctx.storage.sql as SqlLike, address, threadId);
+	}
 
 	async findThreadBySubject(
 		subject: string,
@@ -1047,6 +1046,7 @@ export class MailboxDO extends DurableObject<Env> {
 				read: isSent ? 1 : email.read ? 1 : 0,
 				starred: email.starred ? 1 : 0,
 				body: email.body,
+				snippet: plainSnippet(email.body),
 				in_reply_to: email.in_reply_to ?? null,
 				email_references: email.email_references ?? null,
 				thread_id: email.thread_id ?? null,

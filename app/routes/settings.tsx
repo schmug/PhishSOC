@@ -33,7 +33,8 @@ import type { ClaudeTriggerSettings } from "shared/claude-trigger";
 import type { McpAccess } from "shared/mcp-access";
 import type { HubConfigSettings, SecuritySettings, YaraMailScannerSettings } from "~/types";
 import {
-	TEXT_MODELS,
+	DEFAULT_AGENT_MODEL,
+	liveAgentModel,
 	SECURITY_MODELS,
 	DEFAULT_INJECTION_SCANNER_MODEL,
 	DEFAULT_DRAFT_VERIFIER_MODEL,
@@ -142,7 +143,7 @@ export default function SettingsRoute() {
 	const [autoDraftEnabled, setAutoDraftEnabled] = useState(true);
 
 	const [modelOverride, setModelOverride] = useState(false);
-	const [modelChoice, setModelChoice] = useState<string>(TEXT_MODELS[0]);
+	const [modelChoice, setModelChoice] = useState<string>(DEFAULT_AGENT_MODEL);
 	const [customModel, setCustomModel] = useState("");
 
 	const [injectionScannerOverride, setInjectionScannerOverride] = useState(false);
@@ -240,7 +241,7 @@ export default function SettingsRoute() {
 		}
 
 		// agentModel
-		const initialModel = s?.agentModel;
+		const initialModel = liveAgentModel(s?.agentModel);
 		if (initialModel) {
 			setModelOverride(true);
 			if (availableModels.includes(initialModel)) {
@@ -253,10 +254,9 @@ export default function SettingsRoute() {
 		} else {
 			setModelOverride(false);
 			const inheritedModel =
-				domainSettings.agentModel ??
-				orgSettings.agentModel ??
-				availableModels[0] ??
-				TEXT_MODELS[0];
+				liveAgentModel(domainSettings.agentModel) ??
+				liveAgentModel(orgSettings.agentModel) ??
+				DEFAULT_AGENT_MODEL;
 			if (availableModels.includes(inheritedModel)) {
 				setModelChoice(inheritedModel);
 				setCustomModel("");
@@ -475,10 +475,9 @@ export default function SettingsRoute() {
 	const resetModel = () => {
 		setModelOverride(false);
 		const inheritedModel =
-			domainSettings.agentModel ??
-			orgSettings.agentModel ??
-			availableModels[0] ??
-			TEXT_MODELS[0];
+			liveAgentModel(domainSettings.agentModel) ??
+			liveAgentModel(orgSettings.agentModel) ??
+			DEFAULT_AGENT_MODEL;
 		if (availableModels.includes(inheritedModel)) {
 			setModelChoice(inheritedModel);
 			setCustomModel("");

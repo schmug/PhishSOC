@@ -3,6 +3,7 @@
 import {
 	CLASSIFIER_MODELS,
 	DEFAULT_AGENT_MODEL,
+	liveAgentModel,
 	DEFAULT_AUTO_DRAFT_ENABLED,
 	DEFAULT_CLASSIFIER_MODEL,
 	DEFAULT_DRAFT_VERIFIER_MODEL,
@@ -200,7 +201,10 @@ export async function resolveMailboxSettings(
 		agentSystemPrompt:
 			mailbox.agentSystemPrompt ?? domain.agentSystemPrompt ?? org.agentSystemPrompt ?? undefined,
 		agentModel:
-			mailbox.agentModel ?? domain.agentModel ?? org.agentModel ?? DEFAULT_MAILBOX_SETTINGS.agentModel,
+			liveAgentModel(mailbox.agentModel) ??
+			liveAgentModel(domain.agentModel) ??
+			liveAgentModel(org.agentModel) ??
+			DEFAULT_MAILBOX_SETTINGS.agentModel,
 		autoDraft: resolveAutoDraft(mailbox.autoDraft, domain.autoDraft, org.autoDraft),
 		// Security-critical model fields: mailbox > org > default (#151 PR A).
 		// Domain tier is intentionally excluded — per-domain override carries

@@ -8,7 +8,7 @@
  * (see `toAgentEmail`).
  *
  *   - `MCP_READ_ONLY` — "true" / "1" / "yes" registers only the read tools
- *     (list_mailboxes, list_emails, get_email, get_thread, search_emails).
+ *     (list_mailboxes, check_mail, list_emails, get_email, get_thread, search_emails).
  *     Draft, send, delete, move and mark-read tools are not offered at all.
  *   - `MCP_ALLOWED_DOMAINS` — comma-separated domains (e.g. "dungelo.com").
  *     When set, list_mailboxes shows only mailboxes on those domains and every
@@ -28,7 +28,6 @@
  * (see shared/mcp-access.ts).
  */
 
-import { stripHtmlToText } from "../lib/email-helpers";
 import { resolveTieredSetting, type TierReads } from "../lib/tiered-setting";
 import { Folders } from "../../shared/folders";
 import {
@@ -217,6 +216,7 @@ export interface AgentEmailInput {
 	body?: string | null;
 	body_html?: string | null;
 	body_text?: string;
+	snippet?: string | null;
 	raw_headers?: string | null;
 }
 
@@ -230,7 +230,7 @@ export function toAgentEmail<T extends AgentEmailInput>(
 	scope: Pick<McpScope, "maxBodyChars">,
 ) {
 	// `body` and `body_html` are the stored HTML; they are dropped on purpose.
-	const { body: _body, body_html: _bodyHtml, body_text, raw_headers, ...rest } = email;
+	const { body: _body, body_html: _bodyHtml, body_text, raw_headers, snippet: _snippet, ...rest } = email;
 
 	const bodyText = cap(body_text ?? "", scope.maxBodyChars);
 	const headers =
@@ -246,18 +246,48 @@ export function toAgentEmail<T extends AgentEmailInput>(
 	};
 }
 
+/** What an MCP client needs from the stored verdict JSON. */
+function agentVerdict(raw: unknown): { action: string; score?: number; label?: string } | null {
+	if (typeof raw !== "string") return null;
+	try {
+		const v = JSON.parse(raw) as { action?: string; score?: number; classification?: { label?: string } };
+		if (!v?.action) return null;
+		return {
+			action: v.action,
+			...(typeof v.score === "number" ? { score: v.score } : {}),
+			...(v.classification?.label ? { label: v.classification.label } : {}),
+		};
+	} catch {
+		return null;
+	}
+}
+
 /**
- * Shape a list/search row for an MCP client: the stored `snippet` is the first
- * 300 characters of the HTML body, so turn it into plain text.
+ * Shape a list/search row for an MCP client. An agent pays for every token it
+ * reads, so empty fields and the reference chain are left out, and the stored
+ * verdict is cut down to action, score and label.
  */
-export function toAgentListItem<T extends { snippet?: string | null }>(row: T): T {
-	if (typeof row.snippet !== "string") return row;
-	return { ...row, snippet: stripHtmlToText(row.snippet) };
+export function toAgentListItem(row: Record<string, unknown>): Record<string, unknown> {
+	const {
+		security_verdict,
+		security_score: _score,
+		security_explanation: _explanation,
+		email_references: _references,
+		folder_name: _folderName,
+		starred,
+		...rest
+	} = row;
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(rest)) {
+		if (value !== null && value !== undefined && value !== "") out[key] = value;
+	}
+	if (starred) out.starred = true;
+	const verdict = agentVerdict(security_verdict);
+	if (verdict) out.verdict = verdict;
+	return out;
 }
 
 export function toAgentList(rows: unknown): unknown {
 	if (!Array.isArray(rows)) return rows;
-	return rows.map((r) =>
-		r && typeof r === "object" ? toAgentListItem(r as { snippet?: string | null }) : r,
-	);
+	return rows.map((r) => (r && typeof r === "object" ? toAgentListItem(r as Record<string, unknown>) : r));
 }

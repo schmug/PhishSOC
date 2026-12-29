@@ -22,6 +22,7 @@ import {
 	stripHtmlToText,
 	textToHtml,
 } from "../lib/email-helpers";
+import { agentErrorMessage } from "../lib/agent-errors";
 import { resolveMailboxSettings } from "../lib/mailbox-settings";
 import type { EmailFull, EmailMetadata } from "../lib/schemas";
 import {
@@ -235,7 +236,7 @@ function createEmailTools(env: Env, mailboxId: string) {
 
 		move_email: defineTool({
 			description:
-				"Move an email to a different folder (inbox, sent, draft, archive, trash, quarantine).",
+				"Move an email to a different folder.",
 			parameters: z.object({
 				emailId: z.string().describe("The email ID"),
 				folderId: z.string().describe(MOVE_FOLDER_TOOL_DESCRIPTION),
@@ -279,7 +280,12 @@ export class EmailAgent extends AIChatAgent<any> {
 			onFinish,
 		});
 
-		return result.toUIMessageStreamResponse();
+		return result.toUIMessageStreamResponse({
+			onError: (error) => {
+				console.error("Agent chat failed:", error instanceof Error ? error.message : error);
+				return agentErrorMessage(error, settings.agentModel);
+			},
+		});
 	}
 
 	/**
@@ -650,6 +656,13 @@ Based on the email content and thread context above, draft a reply using draft_r
 			return { status: "draft_generated", text: result.text };
 		} catch (e) {
 			console.error("Auto-draft failed:", (e as Error).message);
+			const event = `[Auto-triggered] New email from ${emailData.sender}: "${emailData.subject}"`;
+			const note = `No draft was written. ${agentErrorMessage(e, settings.agentModel)}`;
+			await this.persistMessages([
+				...this.messages,
+				{ id: crypto.randomUUID(), role: "user" as const, parts: [{ type: "text" as const, text: event }] },
+				{ id: crypto.randomUUID(), role: "assistant" as const, parts: [{ type: "text" as const, text: note }] },
+			]).catch((err: Error) => console.error("Saving the auto-draft note failed:", err.message));
 			return { status: "error", error: (e as Error).message };
 		}
 	}

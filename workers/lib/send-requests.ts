@@ -8,6 +8,7 @@
  */
 
 import { sendEmail } from "../email-sender";
+import { assignedMessageId } from "./message-id";
 import type { MailboxDO } from "../durableObject";
 import type { SendRequest } from "../durableObject/send-requests";
 import { looksLikeHtml } from "../../shared/html-text";
@@ -299,8 +300,9 @@ export async function approveSendRequest(
 	if (!(await stub.decideSendRequest(request.id, { status: "sending", by: approver }))) return NOT_PENDING;
 
 	const { id } = request;
+	let sent: Awaited<ReturnType<typeof sendEmail>>;
 	try {
-		await sendEmail(env.EMAIL, {
+		sent = await sendEmail(env.EMAIL, {
 			to: request.to,
 			from: mailboxId,
 			subject: request.subject,
@@ -331,7 +333,7 @@ export async function approveSendRequest(
 		in_reply_to: request.inReplyTo,
 		email_references: request.references.length > 0 ? JSON.stringify(request.references) : null,
 		thread_id: request.threadId,
-		message_id: `${id}@${mailboxId.split("@")[1]}`,
+		message_id: assignedMessageId(sent?.messageId) ?? `${id}@${mailboxId.split("@")[1]}`,
 		created_by: "agent" as const,
 		send_risk: sendRiskRecord(gate, {
 			requested_by: request.requestedBy,

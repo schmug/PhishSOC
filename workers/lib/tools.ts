@@ -29,6 +29,7 @@ import {
 import { verifyDraft } from "./ai";
 import { resolveMailboxSettings } from "./mailbox-settings";
 import { sendEmail } from "../email-sender";
+import { assignedMessageId } from "./message-id";
 import { enforceSendRiskConfirmation, sendRiskRecord } from "./send-risk-gate";
 import { Folders } from "../../shared/folders";
 import type { Env } from "../types";
@@ -525,8 +526,9 @@ export async function toolSendReply(
 	});
 	const fullBodyHtml = sanitizedBody + quotedBlock;
 
+	let sent: Awaited<ReturnType<typeof sendEmail>>;
 	try {
-		await sendEmail(env.EMAIL, {
+		sent = await sendEmail(env.EMAIL, {
 			to: params.to,
 			from: mailboxId,
 			subject: params.subject,
@@ -555,7 +557,7 @@ export async function toolSendReply(
 			email_references:
 				references.length > 0 ? JSON.stringify(references) : null,
 			thread_id: threadId,
-			message_id: outgoingMessageId,
+			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
 			send_risk: sendRiskRecord(gate),
 		},
 		[],
@@ -641,8 +643,9 @@ export async function toolSendEmail(
 		disposition: att.disposition ?? ("attachment" as const),
 	}));
 
+	let sent: Awaited<ReturnType<typeof sendEmail>>;
 	try {
-		await sendEmail(env.EMAIL, {
+		sent = await sendEmail(env.EMAIL, {
 			to: params.to,
 			from: mailboxId,
 			subject: params.subject,
@@ -682,7 +685,7 @@ export async function toolSendEmail(
 			in_reply_to: null,
 			email_references: null,
 			thread_id: messageId,
-			message_id: outgoingMessageId,
+			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
 			send_risk: sendRiskRecord(gate),
 		},
 		sentAttachments,
