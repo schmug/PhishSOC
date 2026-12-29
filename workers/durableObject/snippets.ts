@@ -16,10 +16,16 @@ const BODY_CHARS = 100_000;
 /** Invisible padding that newsletters put after their preheader. */
 const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 
+/** A preview is optional, so this never throws. */
 export function plainSnippet(body: string | null | undefined): string {
 	if (!body) return "";
-	const text = htmlToPlainText(body.slice(0, BODY_CHARS)).replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
-	return text.slice(0, SNIPPET_CHARS);
+	try {
+		const text = htmlToPlainText(body.slice(0, BODY_CHARS)).replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+		return text.slice(0, SNIPPET_CHARS);
+	} catch (e) {
+		console.error("snippet failed:", (e as Error).message);
+		return "";
+	}
 }
 
 /** Fill in missing snippets on listed rows, and save them for the next list. */
