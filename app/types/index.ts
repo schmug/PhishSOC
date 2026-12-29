@@ -84,6 +84,8 @@ export interface SecuritySettings {
 	confidence_aware_actions?: boolean;
 	/** Threshold in [0,1] for the confidence-aware demote. Default 0.6. */
 	min_confidence_for_quarantine?: number;
+	/** Classifier confidence from which spam skips the Inbox. Default 0.9; null turns it off. */
+	spam_folder_min_confidence?: number | null;
 	business_hours?: BusinessHoursSettings;
 	attachment_policy?: AttachmentPolicySettings;
 	folder_policies?: Record<string, FolderPolicySettings>;

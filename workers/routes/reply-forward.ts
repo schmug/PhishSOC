@@ -4,6 +4,7 @@
 
 import type { Context } from "hono";
 import { sendEmail } from "../email-sender";
+import { saveAssignedMessageId } from "../lib/message-id";
 import { storeAttachments } from "../lib/attachments";
 import type { EmailFull } from "../lib/schemas";
 import {
@@ -128,7 +129,7 @@ export async function handleReplyEmail(c: AppContext) {
 				contentId: att.contentId,
 			})),
 			headers: buildThreadingHeaders(originalMsgId, references),
-		}).catch((e) => {
+		}).then((sent) => saveAssignedMessageId(stub, messageId, sent)).catch((e) => {
 			console.error("Deferred reply delivery failed:", (e as Error).message);
 		}),
 	);
@@ -235,7 +236,7 @@ export async function handleForwardEmail(c: AppContext) {
 				disposition: att.disposition,
 				contentId: att.contentId,
 			})),
-		}).catch((e) => {
+		}).then((sent) => saveAssignedMessageId(stub, messageId, sent)).catch((e) => {
 			console.error("Deferred forward delivery failed:", (e as Error).message);
 		}),
 	);

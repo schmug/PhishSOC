@@ -156,14 +156,25 @@ describe("toAgentEmail", () => {
 });
 
 describe("toAgentList", () => {
-	it("turns HTML snippets into plain text", () => {
+	it("leaves out empty fields and shortens the verdict", () => {
 		const out = toAgentList([
-			{ id: "a", snippet: "<p>Hello <b>there</b></p>" },
-			{ id: "b", snippet: null },
-		]) as Array<{ id: string; snippet: string | null }>;
-		expect(out[0].snippet).not.toContain("<");
-		expect(out[0].snippet).toContain("Hello");
-		expect(out[1].snippet).toBeNull();
+			{
+				id: "a",
+				cc: null,
+				bcc: "",
+				read: false,
+				starred: false,
+				snippet: "5 < 6",
+				email_references: '["x"]',
+				security_score: 14,
+				security_verdict: JSON.stringify({ action: "allow", score: 14, explanation: "long", classification: { label: "spam", confidence: 0.9 } }),
+			},
+			{ id: "b", starred: true, security_verdict: "not json" },
+		]);
+		expect(out).toEqual([
+			{ id: "a", read: false, snippet: "5 < 6", verdict: { action: "allow", score: 14, label: "spam" } },
+			{ id: "b", starred: true },
+		]);
 	});
 
 	it("passes non-arrays through", () => {

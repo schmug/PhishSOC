@@ -16,6 +16,7 @@ import {
 	type MitigationConfig,
 } from "./verdict";
 import { DEFAULT_ATTACHMENT_POLICY, type AttachmentPolicy } from "./attachments";
+import { DEFAULT_SPAM_FOLDER_MIN_CONFIDENCE } from "./spam-routing";
 import { DEFAULT_CLASSIFIER_MODEL } from "../../shared/mailbox-settings";
 
 /**
@@ -142,6 +143,12 @@ export interface MailboxSecuritySettings {
 	detectors: DetectorSettings;
 	/** Outbound send-risk options (follow-up to #15). */
 	send_risk: SendRiskSettings;
+	/**
+	 * Mail the classifier labels spam with at least this confidence goes to
+	 * Spam instead of the Inbox (issue #736). Null turns it off. See
+	 * `goesToSpam` in ./spam-routing.ts.
+	 */
+	spam_folder_min_confidence: number | null;
 }
 
 /**
@@ -235,4 +242,5 @@ export const DEFAULT_SECURITY_SETTINGS: MailboxSecuritySettings = {
 	ruf_ingestion: DEFAULT_RUF_INGESTION_SETTINGS,
 	detectors: DEFAULT_DETECTOR_SETTINGS,
 	send_risk: DEFAULT_SEND_RISK_SETTINGS,
+	spam_folder_min_confidence: DEFAULT_SPAM_FOLDER_MIN_CONFIDENCE,
 };

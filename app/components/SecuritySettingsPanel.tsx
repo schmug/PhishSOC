@@ -250,6 +250,28 @@ export function SecuritySettingsPanel({ value, onChange }: SecuritySettingsPanel
 						Default 0.6. Raise to catch more uncertain verdicts; lower to only rescue
 						extremely shaky ones.
 					</p>
+
+					<Switch
+						label="Move confident spam to the Spam folder"
+						checked={s.spam_folder_min_confidence !== null}
+						onCheckedChange={(v) => patch({ spam_folder_min_confidence: v ? 0.9 : null })}
+						disabled={!s.enabled}
+					/>
+					<Input
+						label="Min confidence for spam (0–1)"
+						type="number"
+						min={0}
+						max={1}
+						step={0.05}
+						value={String(s.spam_folder_min_confidence ?? 0.9)}
+						onChange={(e) => patch({ spam_folder_min_confidence: clampConfidence(e.target.value, 0.9) })}
+						disabled={!s.enabled || s.spam_folder_min_confidence === null}
+					/>
+					<p className="text-xs text-ink-3 -mt-2">
+						Mail the classifier labels spam at or above this confidence skips the Inbox.
+						People you have written to, replies to your mail and allowlisted senders always
+						stay in the Inbox. Off in learning mode. Default 0.9.
+					</p>
 				</div>
 			</div>
 

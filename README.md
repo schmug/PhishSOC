@@ -69,9 +69,9 @@ PhishSOC started as a fork of Cloudflare's [agentic-inbox](https://github.com/cl
 
 - **Mailbox agent** side panel with 9 tools (list, read, search, thread, draft, update draft, mark read, move, send). Auto-drafts replies to new mail, always requiring confirmation to send. Custom system prompt per mailbox, persistent chat history, streaming responses.
 - **Org agent** with org-wide tools: overview, top threats, and case search across mailboxes.
-- **MCP server** at `/mcp` with 14 tools: `list_mailboxes`, `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `get_send_request`, `mark_email_read`, `move_email`, `delete_email`.
+- **MCP server** at `/mcp` with 15 tools: `list_mailboxes`, `check_mail` (new mail from every mailbox in one call), `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `get_send_request`, `mark_email_read`, `move_email`, `delete_email`.
 - The agents never see analyst-only actions (URL scanning, Cloudflare categorization) so injected email content can't trigger them. See [SECURITY_SPEC.md](SECURITY_SPEC.md).
-- Models are configurable. The default agent model is Workers AI `@cf/moonshotai/kimi-k2.5`.
+- Models are configurable. The default agent model is Workers AI `@cf/deepseek-ai/deepseek-v4.1-flash-1214`. A stored model that Cloudflare has shut off falls back to the default.
 
 ### Domain posture and reports
 
@@ -191,7 +191,7 @@ Four optional Worker variables set an upper limit that the levels above cannot e
 
 | Variable | Effect |
 | --- | --- |
-| `MCP_READ_ONLY` | `true` offers only `list_mailboxes`, `list_emails`, `get_email`, `get_thread` and `search_emails`. The draft, send, delete, move and mark-read tools are not registered. |
+| `MCP_READ_ONLY` | `true` offers only `list_mailboxes`, `check_mail`, `list_emails`, `get_email`, `get_thread` and `search_emails`. The draft, send, delete, move and mark-read tools are not registered. |
 | `MCP_ALLOWED_DOMAINS` | Comma-separated domains, e.g. `example.com`. `list_mailboxes` shows only mailboxes on those domains, and every tool refuses any other mailbox. Mailbox ACLs still apply on top. |
 | `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level when no mailbox, domain or org level is set. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
 | `MCP_MAX_BODY_CHARS` | Maximum plain-text body length per message. Default `20000`. |
@@ -200,7 +200,9 @@ For a client that should read one domain and only draft replies from one mailbox
 
 `update_draft` only changes messages in the Drafts folder, and drafts written over MCP count as agent-written, even after an edit, so sending one gets the stricter send-risk tier.
 
-MCP tools always return message bodies as plain text, never the stored HTML, and add a `content_notice` field saying the content is sender-written. Longer bodies are cut and marked `body_truncated: true`. List and search snippets are plain text too.
+MCP tools always return message bodies as plain text, never the stored HTML, and add a `content_notice` field saying the content is sender-written. Longer bodies are cut and marked `body_truncated: true`. List and search snippets are plain text too, and those rows leave out empty fields.
+
+`check_mail` and `search_emails` cover every mailbox the client can read unless it names one. Neither reads honeypot mailboxes unless named, and `check_mail` also skips mailboxes hidden from All inboxes. If a mailbox can't be read, its address is listed in `unavailable`.
 
 Mail sent to an address that has no mailbox goes to catch-all intel, which the MCP server does not expose. Create a mailbox for each address an MCP client should read.
 

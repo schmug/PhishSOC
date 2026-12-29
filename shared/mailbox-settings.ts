@@ -106,6 +106,8 @@ export const SecuritySettings = z
     mitigations: MitigationConfig.optional(),
     detectors: DetectorSettings.optional(),
     send_risk: SendRiskSettings.optional(),
+    /** Classifier confidence from which spam skips the Inbox; null turns it off. */
+    spam_folder_min_confidence: z.number().min(0).max(1).nullable().optional(),
   })
   .passthrough();
 
@@ -462,7 +464,9 @@ export type MailboxSettings = z.infer<typeof MailboxSettings>;
  * not "Custom".
  */
 export const TEXT_MODELS = [
-  "@cf/moonshotai/kimi-k2.5",
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "@cf/zai-org/glm-5.3",
+  "@cf/google/gemma-4-26b-a4b-it",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 ] as const;
 
@@ -470,7 +474,21 @@ export const TEXT_MODELS = [
  *  default layer) so the resolver can distinguish "absent → inherit" from
  *  "explicitly set". Imported by `workers/lib/mailbox-settings.ts` for
  *  inclusion in `DEFAULT_MAILBOX_SETTINGS`. */
-export const DEFAULT_AGENT_MODEL = "@cf/moonshotai/kimi-k2.5";
+export const DEFAULT_AGENT_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+
+/** Workers AI models that used to be offered here and have been shut off. */
+const RETIRED_AGENT_MODELS: readonly string[] = [
+  "@cf/moonshotai/kimi-k2.5",
+  "@cf/moonshotai/kimi-k2.6",
+];
+
+/**
+ * A stored agent model, or undefined when it no longer runs. A setting saved
+ * before a model was retired then counts as unset and inherits.
+ */
+export function liveAgentModel(model: string | undefined): string | undefined {
+  return model && !RETIRED_AGENT_MODELS.includes(model) ? model : undefined;
+}
 
 /** System default for the auto-draft toggle. Same rationale as
  *  `DEFAULT_AGENT_MODEL`. */

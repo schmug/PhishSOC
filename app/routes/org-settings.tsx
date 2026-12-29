@@ -22,7 +22,8 @@ import {
 	DEFAULT_DRAFT_VERIFIER_MODEL,
 	DEFAULT_INJECTION_SCANNER_MODEL,
 	NEW_EMAIL_WEBHOOK_SECRET_PREFIX,
-	TEXT_MODELS,
+	DEFAULT_AGENT_MODEL,
+	liveAgentModel,
 } from "shared/mailbox-settings";
 import type { NewEmailWebhookSettings } from "shared/mailbox-settings";
 import type { McpAccess } from "shared/mcp-access";
@@ -74,7 +75,7 @@ export default function OrgSettingsRoute() {
 	const [hub, setHub] = useState<HubConfigSettings | undefined>(undefined);
 	const [hubErrors, setHubErrors] = useState<HubFieldErrors | undefined>(undefined);
 	const [autoDraftEnabled, setAutoDraftEnabled] = useState(true);
-	const [modelChoice, setModelChoice] = useState<string>(TEXT_MODELS[0]);
+	const [modelChoice, setModelChoice] = useState<string>(DEFAULT_AGENT_MODEL);
 	const [customModel, setCustomModel] = useState("");
 	const [injectionScannerModel, setInjectionScannerModel] = useState("");
 	const [draftVerifierModel, setDraftVerifierModel] = useState("");
@@ -100,7 +101,7 @@ export default function OrgSettingsRoute() {
 		setHubErrors(undefined);
 		setAutoDraftEnabled(s.autoDraft?.enabled === undefined ? true : s.autoDraft.enabled);
 
-		const m = s.agentModel ?? availableModels[0] ?? TEXT_MODELS[0];
+		const m = liveAgentModel(s.agentModel) ?? DEFAULT_AGENT_MODEL;
 		if (availableModels.includes(m)) {
 			setModelChoice(m);
 			setCustomModel("");

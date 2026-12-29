@@ -73,6 +73,7 @@ const settings = (mcpAccess?: unknown) => JSON.stringify(mcpAccess === undefined
 
 /** Every mailbox tool with valid arguments, and the lowest level that may use it. */
 const TOOL_LEVELS: Array<[string, McpAccess, Record<string, unknown>]> = [
+	["check_mail", "read", { mailboxIds: [MB] }],
 	["list_emails", "read", {}],
 	["get_email", "read", { emailId: "e1" }],
 	["get_thread", "read", { threadId: "t1" }],

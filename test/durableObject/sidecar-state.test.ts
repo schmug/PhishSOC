@@ -78,6 +78,7 @@ function makeSqlLike(): SqlLike {
             folder_id TEXT,
             date TEXT,
             body TEXT,
+            snippet TEXT,
             message_id TEXT,
             provider_message_id TEXT,
             body_reaped_at TEXT
