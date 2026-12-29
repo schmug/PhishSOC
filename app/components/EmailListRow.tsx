@@ -24,7 +24,7 @@ import { parseVerdict, type Email } from "~/types";
 
 function EmailVerdictPill({ email }: { email: Pick<Email, "security_verdict"> }) {
 	const verdict = parseVerdict(email.security_verdict);
-	const pill = verdictActionToPill(verdict?.action);
+	const pill = verdictActionToPill(verdict?.action, verdict?.scan_failed);
 	if (!pill || !verdict) return null;
 	const icon =
 		pill.tone === "danger" ? (

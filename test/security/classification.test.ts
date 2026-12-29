@@ -128,6 +128,28 @@ describe("classifyEmail — narrowed Rule 5 (issue #28)", () => {
 	});
 });
 
+describe("classifyEmail — malformed bodies", () => {
+	it("still asks the model about a body with an out-of-range numeric entity", async () => {
+		const run = vi.fn().mockResolvedValue({
+			response: '{"label":"phishing","confidence":0.9,"reasoning":"x"}',
+		});
+		const result = await classifyEmail({ run } as unknown as Ai, {
+			...baseInput,
+			bodyHtml: "<p>&#1114112; verify your account</p>",
+		});
+		expect(run).toHaveBeenCalledOnce();
+		expect(result.label).toBe("phishing");
+	});
+
+	it("scores a body that can't be converted as an error instead of throwing", async () => {
+		const result = await classifyEmail(FAKE_AI, {
+			...baseInput,
+			bodyHtml: { length: 1, indexOf() { throw new Error("bad body"); } } as unknown as string,
+		});
+		expect(result.label).toBe("error");
+	});
+});
+
 describe("sanitizeForClassifier — prompt-injection hardening (issue #459)", () => {
 	it("leaves normal text unchanged", () => {
 		expect(sanitizeForClassifier("Hello, this is a normal message.")).toBe(
