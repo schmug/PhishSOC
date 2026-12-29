@@ -14,9 +14,11 @@ import { useFeedback } from "~/lib/feedback";
 export default function NotPhishButton({
 	mailboxId,
 	emailId,
+	labelled,
 }: {
 	mailboxId?: string;
 	emailId: string;
+	labelled?: boolean;
 }) {
 	const feedback = useFeedback();
 	const [pending, setPending] = useState(false);
@@ -41,6 +43,7 @@ export default function NotPhishButton({
 	return (
 		<ToolButton
 			inSheet
+			labelled={labelled}
 			label="Not phish"
 			icon={<ShieldCheckIcon size={18} />}
 			onClick={handle}

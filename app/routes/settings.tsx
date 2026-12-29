@@ -531,28 +531,27 @@ export default function SettingsRoute() {
 	return (
 		<div className="max-w-3xl px-4 pt-3 pb-10 md:px-10 md:py-8 h-full overflow-y-auto">
 			<h1 className="pp-title mb-2">Settings</h1>
-			<p className="text-[13px] text-ink-3 mb-6">
-				Per-mailbox overrides. Fields marked{" "}
-				<Badge variant="secondary">Inherited from domain</Badge> or{" "}
-				<Badge variant="secondary">Inherited from org</Badge> use the closest
-				tier above — manage those at{" "}
+			<p className="mb-2 text-[14px] text-ink-3">
+				What you change here applies to this mailbox only. Everything marked{" "}
+				<Badge variant="secondary">Inherited</Badge> follows{" "}
 				{domainName ? (
 					<>
-						<Link to={`/domains/${domainName}/settings`} className="underline">
-							/domains/{domainName}/settings
-						</Link>
-						{" "}or{" "}
+						the <Link to={`/domains/${domainName}/settings`} className="underline">{domainName}</Link>{" "}
+						settings or{" "}
 					</>
 				) : null}
-				<Link to="/settings" className="underline">/settings</Link>.
-				Editing a field here promotes it to an override that wins for this
-				mailbox. Security and <code>intel.hub</code> overrides replace the
-				entire upstream block whole (no deep-merge across tiers) — with one
-				carve-out: <code>allowlist_senders</code> and{" "}
-				<code>allowlist_domains</code> extend the org allowlists rather than
-				replacing them (deduped, lowercased, org entries first) so a
-				per-mailbox entry adds to the org list instead of shadowing it.
+				the <Link to="/settings" className="underline">settings for all mailboxes</Link>.
 			</p>
+			<details className="mb-6 text-[13px] text-ink-3">
+				<summary className="flex min-h-11 w-fit cursor-pointer items-center underline decoration-dotted md:min-h-0">
+					How overrides combine
+				</summary>
+				<p className="mt-2">
+					Security and <code>intel.hub</code> overrides replace the whole upstream block. The
+					exceptions are <code>allowlist_senders</code> and <code>allowlist_domains</code>, which add
+					to the upstream lists instead of replacing them.
+				</p>
+			</details>
 
 			<div className="space-y-6">
 				{/* Account — strictly per-mailbox, no inheritance. */}

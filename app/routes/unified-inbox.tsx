@@ -16,17 +16,21 @@ import { Banner, Button, Tooltip } from "@cloudflare/kumo";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { Folders } from "shared/folders";
 import ComposeButton from "~/components/ComposeButton";
 import EmailListRow, { EmailListSkeleton, hasUnread } from "~/components/EmailListRow";
+import LoadError from "~/components/LoadError";
 import MailboxSplitView from "~/components/MailboxSplitView";
 import Shell from "~/components/phishsoc/Shell";
+import type { PaneState } from "~/hooks/useBackLayer";
 import { useMoveConversation } from "~/hooks/useMoveConversation";
+import { useRememberOpen } from "~/hooks/useRememberOpen";
+import { useTriage } from "~/hooks/useTriage";
 import { useUIStore } from "~/hooks/useUIStore";
 import { readLastFrom } from "~/lib/compose-from";
 import { useFeedback } from "~/lib/feedback";
-import { useDeleteEmail, useMarkThreadRead, useUpdateEmail } from "~/queries/emails";
+import { useMarkThreadRead, useUpdateEmail } from "~/queries/emails";
 import { useUnifiedInbox } from "~/queries/inbox";
 import { queryKeys } from "~/queries/keys";
 import { useMailboxes } from "~/queries/mailboxes";
@@ -45,18 +49,23 @@ export default function UnifiedInboxRoute() {
 	const { data: mailboxes } = useMailboxes();
 	const updateEmail = useUpdateEmail();
 	const markThreadRead = useMarkThreadRead();
-	const deleteEmail = useDeleteEmail();
 	const moveConversation = useMoveConversation();
 	const feedback = useFeedback();
 
 	const emails = data?.emails ?? [];
 	const failed = data?.failed ?? [];
 
+	const reopen = (useLocation().state as PaneState | null)?.open;
+
 	// A selection made on a per-mailbox page belongs to that mailbox; drop it so
 	// it can't open here against the wrong one. Must run before the deep-link effect.
 	useEffect(() => {
 		closePanel();
+		if (!reopen) return;
+		setSelectedMailboxId(reopen.mailboxId);
+		selectEmail(reopen.emailId);
 	}, [closePanel]);
+	useRememberOpen(selectedMailboxId, selectedEmailId);
 
 	// Deep link: /inbox?mailbox=<id>&email=<id> opens that message, then drops the params.
 	useEffect(() => {
@@ -121,17 +130,32 @@ export default function UnifiedInboxRoute() {
 			to: Folders.ARCHIVE,
 			done: "Archived",
 		});
-		if (selectedEmailId === email.id && selectedMailboxId === email.mailbox_id) closePanel();
+		leave(email);
 	};
 
 	const handleDelete = (email: UnifiedInboxRow) => {
-		if (!window.confirm("Are you sure you want to delete this email?")) return;
-		deleteEmail.mutate(
-			{ mailboxId: email.mailbox_id, id: email.id },
-			{ onError: () => feedback.error("Couldn't delete email.") },
-		);
-		if (selectedEmailId === email.id && selectedMailboxId === email.mailbox_id) closePanel();
+		moveConversation({
+			mailboxId: email.mailbox_id,
+			email,
+			from: Folders.INBOX,
+			to: Folders.TRASH,
+			done: "Moved to Trash",
+		});
+		leave(email);
 	};
+
+	const isSelected = (email: UnifiedInboxRow) =>
+		selectedEmailId === email.id && selectedMailboxId === email.mailbox_id;
+	const { listRef, leave } = useTriage({
+		rows: emails,
+		isSelected,
+		open: handleRowClick,
+		archive: handleArchive,
+		remove: handleDelete,
+		toggleRead,
+		toggleStar,
+		compose: () => startCompose(),
+	});
 
 	return (
 		<Shell>
@@ -140,6 +164,11 @@ export default function UnifiedInboxRoute() {
 				isComposing={isComposing}
 				mailboxId={selectedMailboxId ?? undefined}
 				folder={Folders.INBOX}
+				onDone={() => {
+					const open = emails.find(isSelected);
+					if (open) leave(open);
+					else closePanel();
+				}}
 				fromPicker={{ options: fromOptions, defaultId: defaultFrom }}
 			>
 				<div className="flex h-12 md:h-16 items-center justify-between gap-3 px-4 shrink-0 md:px-5 md:border-b md:border-line">
@@ -160,9 +189,9 @@ export default function UnifiedInboxRoute() {
 					</div>
 				</div>
 
-				{isError && (
+				{isError && emails.length > 0 && (
 					<div className="px-4 pt-3 md:px-5">
-						<Banner variant="error" text="Couldn't load All inboxes. Use Refresh to try again." />
+						<Banner variant="error" text="Couldn't refresh. This is the mail from the last load." />
 					</div>
 				)}
 
@@ -175,14 +204,14 @@ export default function UnifiedInboxRoute() {
 					</div>
 				)}
 
-				<div className="@container flex-1 overflow-y-auto max-md:pb-24">
+				<div ref={listRef} className="@container flex-1 overflow-y-auto max-md:pb-24">
 					{emails.length > 0 ? (
 						emails.map((email) => (
 							<EmailListRow
 								key={`${email.mailbox_id}:${email.id}`}
 								email={email}
 								mailboxLabel={email.mailbox_email}
-								isSelected={selectedEmailId === email.id && selectedMailboxId === email.mailbox_id}
+								isSelected={isSelected(email)}
 								onOpen={() => handleRowClick(email)}
 								onToggleStar={() => toggleStar(email)}
 								onToggleRead={() => toggleRead(email)}
@@ -202,10 +231,15 @@ export default function UnifiedInboxRoute() {
 						</div>
 					) : data ? (
 						<div className="px-6 py-12 text-center text-sm text-ink-3">No mail in any inbox.</div>
-					) : !isError ? (
+					) : isError ? (
+						<LoadError
+							title="Couldn't load All inboxes"
+							onRetry={() => queryClient.invalidateQueries({ queryKey: queryKeys.unifiedInbox.all })}
+						/>
+					) : (
 						<EmailListSkeleton />
-					) : null}
-				<div className="flex justify-center gap-2 py-2.5 border-t  border-line shrink-0">
+					)}
+				{emails.length > 0 && <div className="flex justify-center gap-2 py-2.5 border-t border-line shrink-0">
 					<Button
 						variant="ghost"
 						size="sm"
@@ -222,7 +256,7 @@ export default function UnifiedInboxRoute() {
 					>
 						Older
 					</Button>
-				</div>
+				</div>}
 				</div>
 			</MailboxSplitView>
 		</Shell>

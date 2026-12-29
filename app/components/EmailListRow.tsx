@@ -20,6 +20,7 @@ import { formatListDate } from "shared/dates";
 import SenderAvatar from "~/components/SenderAvatar";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { verdictActionToPill } from "~/components/phishsoc/verdict";
+import { SWIPE_COMMIT, useSwipe } from "~/hooks/useSwipe";
 import { formatParticipants, getSnippetText } from "~/lib/utils";
 import { parseVerdict, type Email } from "~/types";
 
@@ -68,6 +69,7 @@ export default function EmailListRow({
 }: EmailListRowProps) {
 	const snippet = getSnippetText(email.snippet);
 	const unread = hasUnread(email);
+	const { dx, handlers } = useSwipe({ onRight: onArchive, onLeft: onToggleRead });
 	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action);
 	// The list shows short names, which is how spoofed senders hide. When one
 	// address wrote the whole conversation there is room for its domain too.
@@ -77,9 +79,14 @@ export default function EmailListRow({
 		!!mailboxLabel || !!email.has_draft || !!email.needs_reply || !!flagged;
 
 	return (
+		<div className="relative overflow-hidden border-b border-line" {...handlers}>
+			{dx !== 0 && <SwipeHint dx={dx} read={!unread} />}
 		<div
 			role="button"
+			data-row
 			tabIndex={0}
+			aria-current={isSelected || undefined}
+			style={dx ? { transform: `translateX(${dx}px)` } : undefined}
 			onClick={onOpen}
 			onKeyDown={(e) => {
 				if (e.target !== e.currentTarget) return;
@@ -88,8 +95,8 @@ export default function EmailListRow({
 					onOpen();
 				}
 			}}
-			className={`group relative flex w-full cursor-pointer select-none items-start gap-3 border-b border-line py-3 pl-4 pr-3 text-left transition-colors focus-visible:-outline-offset-2 @3xl:items-center @3xl:py-2 @3xl:pl-5 ${
-				isSelected ? "bg-paper-3" : unread ? "bg-raised hover:bg-paper-2" : "hover:bg-paper-2"
+			className={`group relative flex w-full touch-pan-y cursor-pointer select-none items-start gap-3 py-3 pl-4 pr-3 text-left transition-colors focus-visible:-outline-offset-2 @3xl:items-center @3xl:py-2 @3xl:pl-5 ${
+				isSelected ? "bg-paper-3" : unread ? "bg-raised hover:bg-paper-2" : "bg-paper hover:bg-paper-2"
 			}`}
 		>
 			{unread && (
@@ -115,7 +122,7 @@ export default function EmailListRow({
 					)}
 				</div>
 				<span
-					className={`shrink-0 self-baseline text-right text-[12px] tabular-nums @3xl:order-3 @3xl:w-[62px] @3xl:self-center ${unread ? "font-medium text-accent" : "text-ink-3"}`}
+					className={`shrink-0 self-baseline text-right text-[12px] tabular-nums @3xl:order-3 @3xl:col-start-4 @3xl:w-[62px] @3xl:self-center ${unread ? "font-medium text-accent" : "text-ink-3"}`}
 				>
 					{formatListDate(email.date)}
 				</span>
@@ -146,7 +153,7 @@ export default function EmailListRow({
 					</button>
 				</div>
 				{hasMeta && (
-					<div className="col-span-2 mt-1.5 flex min-w-0 items-center gap-2 @3xl:order-2 @3xl:col-span-1 @3xl:mt-0 @3xl:max-w-[340px]">
+					<div className="col-span-2 mt-1.5 flex min-w-0 items-center gap-2 @3xl:order-2 @3xl:col-span-1 @3xl:col-start-3 @3xl:mt-0 @3xl:max-w-[340px]">
 						<EmailVerdictPill email={email} />
 						{email.has_draft && (
 							<span className="shrink-0 text-[12px] font-medium text-accent">Draft</span>
@@ -171,7 +178,7 @@ export default function EmailListRow({
 			</div>
 
 			{/* Row actions for a mouse or keyboard. Touch uses the open message. */}
-			<div className="absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-md border border-line bg-raised p-0.5 shadow-[var(--shadow-2)] group-hover:flex group-focus-within:pointer-fine:flex">
+			<div className="absolute right-2 top-1/2 hidden @3xl:right-[84px] -translate-y-1/2 items-center gap-0.5 rounded-md border border-line bg-raised p-0.5 shadow-[var(--shadow-2)] group-hover:flex group-focus-within:pointer-fine:flex">
 				{onArchive && (
 					<RowAction label="Archive" icon={<ArchiveIcon size={16} />} onClick={onArchive} />
 				)}
@@ -182,6 +189,25 @@ export default function EmailListRow({
 				/>
 				<RowAction label="Delete" icon={<TrashIcon size={16} />} onClick={onDelete} />
 			</div>
+		</div>
+		</div>
+	);
+}
+
+/** What letting go would do, on the strip the row uncovers. */
+function SwipeHint({ dx, read }: { dx: number; read: boolean }) {
+	const armed = Math.abs(dx) >= SWIPE_COMMIT;
+	const right = dx > 0;
+	const Icon = right ? ArchiveIcon : read ? EnvelopeSimpleIcon : EnvelopeOpenIcon;
+	return (
+		<div
+			aria-hidden
+			className={`absolute inset-0 flex items-center gap-2 px-6 text-[14px] font-medium transition-colors ${
+				right ? "" : "flex-row-reverse"
+			} ${armed ? "bg-accent-fill text-white" : "bg-paper-3 text-ink-2"}`}
+		>
+			<Icon size={22} />
+			{right ? "Archive" : read ? "Unread" : "Read"}
 		</div>
 	);
 }

@@ -9,26 +9,31 @@ import SenderAvatar from "~/components/SenderAvatar";
 import SenderAddress from "~/components/email-panel/SenderAddress";
 import SafeLinkInspector from "~/components/email-panel/SafeLinkInspector";
 import SecurityVerdictPanel from "~/components/email-panel/SecurityVerdictPanel";
+import { isFlaggedMail, verdictActionToPill } from "~/components/phishsoc/verdict";
 import { formatDetailDate, rewriteInlineImages } from "~/lib/utils";
-import type { Email } from "~/types";
+import { type Email, parseVerdict } from "~/types";
 
 interface SingleMessageViewProps {
 	email: Email;
 	mailboxId?: string;
 	onPreviewImage: (url: string, filename: string) => void;
+	/** The pane already shows the verdict above the subject. */
+	hideVerdict?: boolean;
 }
 
 export default function SingleMessageView({
 	email,
 	mailboxId,
 	onPreviewImage,
+	hideVerdict,
 }: SingleMessageViewProps) {
 	const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
+	const isFlagged = isFlaggedMail(email.security_verdict);
 
 	return (
 		<div className="flex flex-col pb-6">
 			<div className="flex items-start gap-3 px-4 py-2 md:px-6">
-				<SenderAvatar sender={email.sender} />
+				<SenderAvatar sender={email.sender} flagged={verdictActionToPill(parseVerdict(email.security_verdict)?.action)?.tone} />
 				<div className="min-w-0 flex-1 pt-px">
 					<div className="text-[14px] leading-snug">
 						<SenderAddress address={email.sender} />
@@ -41,22 +46,22 @@ export default function SingleMessageView({
 				</div>
 			</div>
 
-			<SecurityVerdictPanel email={email} />
+			{!hideVerdict && <SecurityVerdictPanel email={email} />}
 
 			{inspectedUrl && mailboxId && (
-				<div className="px-4 pt-3 md:px-6">
-					<SafeLinkInspector
-						href={inspectedUrl}
-						emailId={email.id}
-						mailboxId={mailboxId}
-						onClose={() => setInspectedUrl(null)}
-					/>
-				</div>
+				<SafeLinkInspector
+					href={inspectedUrl}
+					emailId={email.id}
+					mailboxId={mailboxId}
+					isFlagged={isFlagged}
+					onClose={() => setInspectedUrl(null)}
+				/>
 			)}
 
-			<div className="px-4 pt-4 md:px-6">
+			<div className="max-w-[calc(760px+3rem)] px-4 pt-4 md:px-6">
 				<EmailIframe
 					autoSize
+					defuseLinks={isFlagged}
 					body={rewriteInlineImages(
 						email.body || "",
 						mailboxId || "",

@@ -28,8 +28,14 @@ import { type Email, parseSendRisk, parseVerdict, type RelayStatus } from "~/typ
 export default function SecurityVerdictPanel({
 	email,
 	inset = true,
+	banner = false,
+	actions,
 }: {
 	email: Email;
+	/** Span the reading pane, with a headline that stays in view while scrolling. */
+	banner?: boolean;
+	/** What to do about flagged mail. Shown under the explanation. */
+	actions?: ReactNode;
 	/** Pad to the panel edge (SingleMessageView). ThreadMessage passes false
 	 * because its message body is already padded. */
 	inset?: boolean;
@@ -37,7 +43,7 @@ export default function SecurityVerdictPanel({
 	const pad = inset ? "px-4 md:px-6 pt-3" : "pb-3";
 	return (
 		<>
-			<VerdictCard email={email} pad={pad} />
+			<VerdictCard email={email} pad={pad} banner={banner} actions={actions} />
 			<BlockedByRuleBadge raw={email.blocked_by_rule} pad={pad} />
 			<RelayStatusBadge status={email.relay_status} pad={pad} />
 			<SendRiskBadge raw={email.send_risk} pad={pad} />
@@ -66,14 +72,22 @@ function BlockedByRuleBadge({ raw, pad }: { raw: string | null | undefined; pad:
 	);
 }
 
-function VerdictCard({ email, pad }: { email: Email; pad: string }) {
+function VerdictCard({
+	email,
+	pad,
+	banner,
+	actions,
+}: { email: Email; pad: string; banner: boolean; actions?: ReactNode }) {
 	const verdict = parseVerdict(email.security_verdict);
 	const [expanded, setExpanded] = useState(false);
 
 	if (!verdict) return null;
 	const trace = parseStageTrace(email.stage_trace);
 
-	const { flagged, boxClass, toneClass, icon, headline } = ui(verdict.action);
+	const { flagged, boxClass, toneClass, icon, headline, outcome } = ui(
+		verdict.action,
+		verdict.classification.label,
+	);
 	const triageTag =
 		verdict.triage === "hard_allow"
 			? "allowlist fast-path"
@@ -85,90 +99,112 @@ function VerdictCard({ email, pad }: { email: Email; pad: string }) {
 
 	const contentId = `security-verdict-content-${email.id}`;
 
+	const isBanner = banner && flagged;
+	const gutter = isBanner ? "pr-4 pl-[46px] md:pr-6 md:pl-[54px]" : "pr-3.5 pl-[42px]";
+
+	const summary = (
+		<button
+			type="button"
+			className={`flex w-full items-start gap-2.5 text-left ${isBanner ? "px-4 md:px-6" : "rounded-lg px-3.5"} ${flagged ? "py-2.5" : "py-2"}`}
+			onClick={() => setExpanded((e) => !e)}
+			aria-expanded={expanded}
+			aria-controls={contentId}
+		>
+			<span className={`mt-px shrink-0 ${toneClass}`}>{icon}</span>
+			<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+				<span
+					className={flagged ? `text-[16px] font-semibold leading-tight ${toneClass}` : "text-[13px] text-ink-2"}
+				>
+					{headline}
+				</span>
+				{triageTag && <span className="text-[12px] text-ink-3">{triageTag}</span>}
+				<span className="flex items-baseline gap-2.5 text-[12px] text-ink-3 tabular-nums">
+					{outcome && <span className="font-medium text-ink-2">{outcome}</span>}
+					<span>score {verdict.score}/100</span>
+					<ConfidenceChip confidence={verdict.confidence} />
+				</span>
+			</span>
+			<span className="mt-0.5 shrink-0 text-ink-3">
+				{expanded ? <CaretUpIcon size={16} /> : <CaretDownIcon size={16} />}
+			</span>
+		</button>
+	);
+	const details = (
+		<>
+			{/* A warning has to say why without a tap. Allowed mail keeps its
+			    reason folded away. */}
+			{flagged && (
+				<div className={`pb-3 text-[14px] leading-normal text-ink ${gutter}`}>
+					<div className="max-w-[720px]">{verdict.explanation}</div>
+					{actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
+				</div>
+			)}
+			{expanded && (
+				<div
+					id={contentId}
+					className={`space-y-3 pb-3.5 ${gutter} ${flagged ? "" : "pt-0.5"}`}
+				>
+					{!flagged && <div className="text-ink">{verdict.explanation}</div>}
+
+					<div className="flex flex-wrap gap-1.5">
+						<AuthChip label="SPF" value={verdict.auth.spf} />
+						<AuthChip label="DKIM" value={verdict.auth.dkim} />
+						<AuthChip label="DMARC" value={verdict.auth.dmarc} />
+						<ClassifierChip
+							label={verdict.classification.label}
+							confidence={verdict.classification.confidence}
+						/>
+					</div>
+
+					{verdict.classification.reasoning && (
+						<div className="text-[13px] text-ink-2">
+							Classifier: "{verdict.classification.reasoning}"
+						</div>
+					)}
+
+					{verdict.auth.authservId && (
+						<div className="text-xs text-ink-3">
+							Auth results from {verdict.auth.authservId}
+							{verdict.auth.trusted === true
+								? " (trusted)"
+								: verdict.auth.trusted === false
+									? " (untrusted)"
+									: ""}
+						</div>
+					)}
+
+					{verdict.signals.length > 0 && (
+						<div>
+							<div className="text-xs font-medium text-ink-3 mb-1">
+								Contributing signals
+							</div>
+							<ul className="text-xs text-ink list-disc ml-4 space-y-0.5">
+								{verdict.signals.map((s, i) => (
+									<li key={i}>{s}</li>
+								))}
+							</ul>
+						</div>
+					)}
+
+					{trace && <ProvenanceList trace={trace} />}
+				</div>
+			)}
+		</>
+	);
+
+	if (isBanner) {
+		return (
+			<>
+				<div className={`sticky top-0 z-10 border-y text-sm ${boxClass} border-b-transparent`}>{summary}</div>
+				<div className={`-mt-px border-b text-sm ${boxClass}`}>{details}</div>
+			</>
+		);
+	}
 	return (
 		<div className={pad}>
 			<div className={`rounded-lg border text-sm ${boxClass}`}>
-				<button
-					type="button"
-					className={`flex w-full items-start gap-2.5 rounded-lg px-3.5 text-left ${flagged ? "pt-3 pb-2" : "py-2.5"}`}
-					onClick={() => setExpanded((e) => !e)}
-					aria-expanded={expanded}
-					aria-controls={contentId}
-				>
-					<span className={`mt-px shrink-0 ${toneClass}`}>{icon}</span>
-					<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-						<span
-							className={flagged ? `text-[16px] font-semibold leading-tight ${toneClass}` : "text-[13px] text-ink-2"}
-						>
-							{headline}
-						</span>
-						{triageTag && <span className="text-[12px] text-ink-3">{triageTag}</span>}
-						<span className="flex items-baseline gap-2.5 text-[12px] text-ink-3 tabular-nums">
-							<span>score {verdict.score}/100</span>
-							<ConfidenceChip confidence={verdict.confidence} />
-						</span>
-					</span>
-					<span className="mt-0.5 shrink-0 text-ink-3">
-						{expanded ? <CaretUpIcon size={16} /> : <CaretDownIcon size={16} />}
-					</span>
-				</button>
-				{/* A warning has to say why without a tap. Allowed mail keeps its
-				    reason folded away. */}
-				{flagged && (
-					<div className="px-3.5 pb-3 pl-[42px] text-[14px] leading-normal text-ink">
-						{verdict.explanation}
-					</div>
-				)}
-				{expanded && (
-					<div
-						id={contentId}
-						className={`space-y-3 px-3.5 pb-3.5 pl-[42px] ${flagged ? "" : "pt-0.5"}`}
-					>
-						{!flagged && <div className="text-ink">{verdict.explanation}</div>}
-
-						<div className="flex flex-wrap gap-1.5">
-							<AuthChip label="SPF" value={verdict.auth.spf} />
-							<AuthChip label="DKIM" value={verdict.auth.dkim} />
-							<AuthChip label="DMARC" value={verdict.auth.dmarc} />
-							<ClassifierChip
-								label={verdict.classification.label}
-								confidence={verdict.classification.confidence}
-							/>
-						</div>
-
-						{verdict.classification.reasoning && (
-							<div className="text-[13px] text-ink-2">
-								Classifier: "{verdict.classification.reasoning}"
-							</div>
-						)}
-
-						{verdict.auth.authservId && (
-							<div className="text-xs text-ink-3">
-								Auth results from {verdict.auth.authservId}
-								{verdict.auth.trusted === true
-									? " (trusted)"
-									: verdict.auth.trusted === false
-										? " (untrusted)"
-										: ""}
-							</div>
-						)}
-
-						{verdict.signals.length > 0 && (
-							<div>
-								<div className="text-xs font-medium text-ink-3 mb-1">
-									Contributing signals
-								</div>
-								<ul className="text-xs text-ink list-disc ml-4 space-y-0.5">
-									{verdict.signals.map((s, i) => (
-										<li key={i}>{s}</li>
-									))}
-								</ul>
-							</div>
-						)}
-
-						{trace && <ProvenanceList trace={trace} />}
-					</div>
-				)}
+				{summary}
+				{details}
 			</div>
 		</div>
 	);
@@ -214,30 +250,47 @@ function ProvenanceList({ trace }: { trace: StageRecord[] }) {
 	);
 }
 
-function ui(action: string) {
+/** Says what the mail is. What the pipeline did about it comes second. */
+function flaggedHeadline(label: string, isSure: boolean): string {
+	switch (label) {
+		case "phishing":
+			return isSure ? "This is likely phishing" : "This could be phishing";
+		case "bec":
+			return isSure ? "This is likely an impersonation scam" : "This could be an impersonation scam";
+		case "spam":
+			return "This looks like spam";
+		default:
+			return "Be careful with this message";
+	}
+}
+
+function ui(action: string, label: string) {
 	const danger = {
 		flagged: true,
 		boxClass: "border-danger/45 bg-danger-tint",
 		toneClass: "text-danger",
 		icon: <ShieldWarningIcon size={20} weight="fill" />,
+		headline: flaggedHeadline(label, true),
 	};
 	const quiet = {
 		flagged: false,
 		boxClass: "border-line bg-transparent",
 		toneClass: "text-ink-3",
 		icon: <ShieldCheckIcon size={18} />,
+		outcome: null,
 	};
 	switch (action) {
 		case "block":
-			return { ...danger, headline: "Blocked by security pipeline" };
+			return { ...danger, outcome: "Blocked" };
 		case "quarantine":
-			return { ...danger, headline: "Quarantined by security pipeline" };
+			return { ...danger, outcome: "Quarantined" };
 		case "tag":
 			return {
 				...danger,
 				boxClass: "border-suspect/45 bg-suspect-tint",
 				toneClass: "text-suspect",
-				headline: "Flagged as suspicious",
+				headline: flaggedHeadline(label, false),
+				outcome: "Flagged",
 			};
 		case "allow":
 			return { ...quiet, toneClass: "text-safe", headline: "Allowed by security pipeline" };

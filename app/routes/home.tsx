@@ -54,14 +54,14 @@ function OrgHeader({
 		? `${data.mailboxesCount} mailbox${data.mailboxesCount === 1 ? "" : "es"} · ${data.domainsCount} domain${data.domainsCount === 1 ? "" : "s"}`
 		: mailboxCount > 0
 			? `${mailboxCount} mailbox${mailboxCount === 1 ? "" : "es"}`
-			: "Org overview";
+			: "Every mailbox at a glance";
 	return (
 		<div>
 			<div className="pp-eyebrow mb-1">
-				Operations · last 24 hours
+				Last 24 hours
 			</div>
 			<h1 className="pp-title mb-2">
-				Across the fleet
+				Overview
 			</h1>
 			<p className="text-[15px] leading-snug text-ink-3 max-w-2xl">
 				{summary}
@@ -211,79 +211,58 @@ function EmptyOrg() {
 interface Kpi {
 	label: string;
 	value: string;
-	/**
-	 * Optional drill-down target. When set, the KPI card renders as a link so
-	 * an operator scanning the org overview can click straight through to the
-	 * matching detail surface (e.g. `Domains` → `/domains`). Issue #141.
-	 */
-	to?: string;
 }
 
 function KpiGrid({ data }: { data: OrgOverview }) {
+	const { pipelineHealth: health } = data;
 	const kpis: Kpi[] = [
 		{ label: "Threats blocked · 24h", value: String(data.threatsBlocked24h) },
 		{ label: "Threats blocked · 7d", value: String(data.threatsBlocked7d) },
 		{ label: "Open cases", value: String(data.openCasesTotal) },
 		{
-			label: "Pipeline success · 24h",
-			value:
-				data.pipelineHealth.successRate24h === null
-					? "—"
-					: `${Math.round(data.pipelineHealth.successRate24h * 100)}%`,
-		},
-		{
-			label: "Pipeline p95 · 24h",
-			value:
-				data.pipelineHealth.p95Ms === null
-					? "—"
-					: formatLatency(data.pipelineHealth.p95Ms),
-		},
-		{ label: "Mailboxes", value: String(data.mailboxesCount) },
-		// Drill-down: home → /domains list (#141). Even with the dedicated
-		// "Top domains · 24h" widget below, the count itself is a low-cost
-		// secondary affordance for operators who land here looking for a
-		// domain they don't see in the top-N.
-		{ label: "Domains", value: String(data.domainsCount), to: "/domains" },
-		{
-			label: "Hub contributions · 24h",
-			value: String(data.hubContributions24h),
-		},
-		{
-			label: "Pipeline runs · 24h",
-			value: String(data.pipelineHealth.runs24h),
+			label: "Mail scanned without errors",
+			value: health.successRate24h === null ? "—" : `${Math.round(health.successRate24h * 100)}%`,
 		},
 	];
+	const details: Array<{ label: string; value: string; to?: string }> = [
+		{ label: "Mail scanned", value: String(health.runs24h) },
+		{ label: "Slowest 5% take over", value: health.p95Ms === null ? "—" : formatLatency(health.p95Ms) },
+		{ label: "Shared with the hub", value: String(data.hubContributions24h) },
+		{ label: "Domains", value: String(data.domainsCount), to: "/domains" },
+	];
 	return (
-		<div className="pp-stats md:grid-cols-3">
-			{kpis.map((k) => (
-				<KpiCard key={k.label} kpi={k} />
-			))}
+		<div>
+			<div className="pp-stats md:grid-cols-4">
+				{kpis.map((k) => (
+					<div key={k.label}>
+						<div className="mb-1.5 text-[13px] text-ink-3">{k.label}</div>
+						<div className="pp-serif text-[32px] leading-none text-ink md:text-[36px]">{k.value}</div>
+					</div>
+				))}
+			</div>
+			<ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 px-1 text-[13px] text-ink-3">
+				{details.map((d) => {
+					const text = (
+						<>
+							<span>{d.label}</span>{" "}
+							<span className="font-medium tabular-nums text-ink-2">{d.value}</span>
+						</>
+					);
+					return (
+						<li key={d.label}>
+							{d.to ? (
+								<RouterLink to={d.to} className="underline decoration-dotted underline-offset-4 hover:text-ink">
+									{text}
+								</RouterLink>
+							) : (
+								text
+							)}
+						</li>
+					);
+				})}
+			</ul>
 		</div>
 	);
-}
-
-function KpiCard({ kpi }: { kpi: Kpi }) {
-	const body = (
-		<>
-			<div className="text-[13px] text-ink-3 mb-1.5">
-				{kpi.label}
-			</div>
-			<div className="pp-serif text-[32px] md:text-[36px] leading-none text-ink">
-				{kpi.value}
-			</div>
-		</>
-	);
-	if (kpi.to) {
-		return (
-			<RouterLink
-				to={kpi.to}
-				className="block !bg-raised hover:!bg-paper-2 transition-colors"
-			>
-				{body}
-			</RouterLink>
-		);
-	}
-	return <div>{body}</div>;
 }
 
 const VERDICT_LABEL: Record<keyof OrgVerdictMix, string> = {
@@ -491,7 +470,7 @@ function TopThreatRow({
 	if (samples.length === 0) {
 		return (
 			<li className="flex items-baseline justify-between gap-3 py-1">
-				<span className="text-[13px] text-ink capitalize">{threat.category}</span>
+				<span className="text-[13px] text-ink capitalize">{threat.category === "bec" ? "BEC" : threat.category}</span>
 				<span className="pp-mono text-[13px] text-ink-3 tabular-nums">
 					{threat.count}
 				</span>
@@ -509,7 +488,7 @@ function TopThreatRow({
 						>
 							›
 						</span>
-						{threat.category}
+						{threat.category === "bec" ? "BEC" : threat.category}
 					</span>
 					<span className="pp-mono text-[13px] text-ink-3 tabular-nums">
 						{threat.count}

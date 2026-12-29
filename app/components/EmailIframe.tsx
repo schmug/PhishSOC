@@ -14,6 +14,8 @@ interface EmailIframeProps {
 	/** Called when the analyst clicks a link inside the rendered email body.
 	 *  The iframe never navigates; the parent decides what to show instead. */
 	onLinkClick?: (href: string) => void;
+	/** Flagged mail: strip links of their styling and print where each one goes. */
+	defuseLinks?: boolean;
 }
 
 // Email-body design system, intentionally distinct from the app tokens because
@@ -28,6 +30,7 @@ const EMAIL_PALETTES = {
 		quoteBorder: "#d1d5db",
 		quoteText: "#6b7280",
 		preBg: "#f3f4f6",
+		warn: "#a3261d",
 	},
 	dark: {
 		bg: "#1a1816",
@@ -36,6 +39,7 @@ const EMAIL_PALETTES = {
 		quoteBorder: "#3a352d",
 		quoteText: "#968f80",
 		preBg: "#29241e",
+		warn: "#f2988c",
 	},
 } as const;
 
@@ -117,6 +121,32 @@ function emailNeedsLightCanvas(html: string): boolean {
 }
 
 /**
+ * Writes the real host after every link and marks it, so a "Sign in" button in
+ * flagged mail stops looking like one. Runs on sanitized HTML; the host goes in
+ * as text, and an address that can't be read is called out as such.
+ */
+function markLinks(html: string): string {
+	const doc = new DOMParser().parseFromString(html, "text/html");
+	for (const a of doc.body.querySelectorAll("a[href]")) {
+		let host = "unreadable address";
+		try {
+			const url = new URL(a.getAttribute("href") ?? "");
+			host = url.hostname || url.protocol.replace(":", " link");
+		} catch {
+			/* keep the fallback */
+		}
+		const tag = doc.createElement("span");
+		tag.className = "pp-link-host";
+		tag.textContent = ` → ${host}`;
+		// An inline style marked !important would beat ours.
+		for (const el of [a, ...a.querySelectorAll("*")]) el.removeAttribute("style");
+		a.classList.add("pp-link-off");
+		a.appendChild(tag);
+	}
+	return doc.body.innerHTML;
+}
+
+/**
  * Renders email HTML inside a sandboxed iframe.
  *
  * Security model:
@@ -132,7 +162,7 @@ function emailNeedsLightCanvas(html: string): boolean {
  * - A strict CSP meta tag blocks external resource loads inside the
  *   iframe as a defense-in-depth layer.
  */
-export default function EmailIframe({ body, autoSize, onLinkClick }: EmailIframeProps) {
+export default function EmailIframe({ body, autoSize, onLinkClick, defuseLinks }: EmailIframeProps) {
 	const iframeRef = useRef<HTMLIFrameElement>(null);
 	const [height, setHeight] = useState(autoSize ? 100 : 0);
 	const theme = useUIStore((s) => s.theme);
@@ -190,6 +220,11 @@ export default function EmailIframe({ body, autoSize, onLinkClick }: EmailIframe
 			FORCE_BODY: true,
 		});
 
+		// Parsing and printing HTML can change it, so what comes back is sanitized again.
+		const shownBody = defuseLinks
+			? DOMPurify.sanitize(markLinks(cleanBody), { USE_PROFILES: { html: true }, FORCE_BODY: true })
+			: cleanBody;
+
 		const padding = autoSize ? "0" : "24px";
 
 		// Height-reporting script: sends body.scrollHeight to the parent.
@@ -205,6 +240,8 @@ export default function EmailIframe({ body, autoSize, onLinkClick }: EmailIframe
 				setTimeout(reportHeight, 50);
 				setTimeout(reportHeight, 150);
 				setTimeout(reportHeight, 400);
+				setTimeout(reportHeight, 1200);
+				setTimeout(reportHeight, 3000);
 				// A rotated phone or a late image reflows the text; without this the end is
 				// cut off. Width only: a height in vh would grow on every report.
 				var width = innerWidth;
@@ -268,6 +305,15 @@ body {
 	position: relative !important;
 }
 a { color: ${palette.link}; }
+.pp-link-off, .pp-link-off * {
+	all: revert !important;
+	color: ${palette.warn} !important;
+	background: none !important;
+	font: inherit !important;
+	text-decoration: underline dotted !important;
+	overflow-wrap: anywhere;
+}
+.pp-link-host { font-weight: 600 !important; }
 img { max-width: 100%; height: auto; }
 blockquote {
 	border-left: 3px solid ${palette.quoteBorder};
@@ -289,14 +335,14 @@ h1, h2, h3 { margin: 8px 0 4px; }
 ul, ol { padding-left: 20px; margin: 4px 0; }
 </style>
 </head>
-<body>${cleanBody}${heightScript}${linkScript}</body>
+<body>${shownBody}${heightScript}${linkScript}</body>
 </html>`;
-	}, [body, autoSize, theme]);
+	}, [body, autoSize, theme, defuseLinks]);
 
 	return (
 		<iframe
 			ref={iframeRef}
-			className="block w-full border-0"
+			className={`block w-full border-0 ${autoSize ? "pp-mail-in" : ""}`}
 			style={autoSize ? { height: `${height}px` } : { height: "100%" }}
 			sandbox="allow-scripts"
 			title="Email content"

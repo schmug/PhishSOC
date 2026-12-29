@@ -16,11 +16,13 @@ import {
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 import { Folders, getFolderDisplayName } from "shared/folders";
 import ComposeButton from "~/components/ComposeButton";
 import EmailListRow, { EmailListSkeleton, hasUnread } from "~/components/EmailListRow";
+import LoadError from "~/components/LoadError";
 import MailboxSplitView from "~/components/MailboxSplitView";
+import WaitingStrip from "~/components/WaitingStrip";
 import { useFeedback } from "~/lib/feedback";
 import {
 	useDeleteEmail,
@@ -30,7 +32,10 @@ import {
 } from "~/queries/emails";
 import { useFolders } from "~/queries/folders";
 import { queryKeys } from "~/queries/keys";
-import { useMoveConversation } from "~/hooks/useMoveConversation";
+import type { PaneState } from "~/hooks/useBackLayer";
+import { canTrash, useMoveConversation } from "~/hooks/useMoveConversation";
+import { useRememberOpen } from "~/hooks/useRememberOpen";
+import { useTriage } from "~/hooks/useTriage";
 import { useUIStore } from "~/hooks/useUIStore";
 import type { Email } from "~/types";
 
@@ -161,6 +166,7 @@ export default function EmailListRoute() {
 	const {
 		data: emailData,
 		isFetching: isRefreshing,
+		isError,
 	} = useEmails(mailboxId, params);
 
 	const emails = emailData?.emails ?? [];
@@ -175,6 +181,8 @@ export default function EmailListRoute() {
 
 	const showCompose = !!(folder && FOLDER_EMPTY_STATES[folder]?.showCompose);
 
+	const reopen = (useLocation().state as PaneState | null)?.open;
+
 	// Track folder identity to detect folder changes vs page changes
 	const prevFolderRef = useRef<string | undefined>(undefined);
 
@@ -185,8 +193,11 @@ export default function EmailListRoute() {
 		if (folderChanged) {
 			closePanel();
 			setPage(1);
+			// A reload, or coming back from another page, reopens what was open.
+			if (reopen?.mailboxId === mailboxId && reopen?.emailId) selectEmail(reopen.emailId);
 		}
 	}, [mailboxId, folder, closePanel]);
+	useRememberOpen(mailboxId, selectedEmailId);
 
 	// Deep-link support (issue #563): opening `?email=<id>` (e.g. from an
 	// operator notification webhook) auto-selects that message's reading
@@ -221,23 +232,25 @@ export default function EmailListRoute() {
 			);
 	};
 
-	const handleDelete = (emailId: string) => {
-		if (mailboxId) {
-			const confirmed = window.confirm("Are you sure you want to delete this email?");
-			if (!confirmed) return;
+	const handleDelete = (email: Email) => {
+		if (!mailboxId || !folder) return;
+		if (canTrash(folder)) {
+			moveConversation({ mailboxId, email, from: folder, to: Folders.TRASH, done: "Moved to Trash" });
+		} else {
+			if (!window.confirm("Delete this email for good? This can't be undone.")) return;
 			deleteEmail.mutate(
-				{ mailboxId, id: emailId },
+				{ mailboxId, id: email.id },
 				{ onError: () => feedback.error("Couldn't delete email.") },
 			);
-			if (selectedEmailId === emailId) closePanel();
 		}
+		leave(email);
 	};
 
 	const canArchive = folder !== Folders.ARCHIVE && folder !== Folders.DRAFT;
 	const handleArchive = (email: Email) => {
 		if (!mailboxId || !folder) return;
 		moveConversation({ mailboxId, email, from: folder, to: Folders.ARCHIVE, done: "Archived" });
-		if (selectedEmailId === email.id) closePanel();
+		leave(email);
 	};
 
 	const handleRefresh = () => {
@@ -273,10 +286,27 @@ export default function EmailListRoute() {
 		}
 	};
 
+	const isSelected = (email: Email) => selectedEmailId === email.id;
+	const { listRef, leave } = useTriage({
+		rows: emails,
+		isSelected,
+		open: handleRowClick,
+		archive: canArchive ? handleArchive : undefined,
+		remove: handleDelete,
+		toggleRead,
+		toggleStar,
+		compose: () => startCompose(),
+	});
+
 	return (
 		<MailboxSplitView
 			selectedEmailId={selectedEmailId}
 			isComposing={isComposing}
+			onDone={() => {
+				const open = emails.find(isSelected);
+				if (open) leave(open);
+				else closePanel();
+			}}
 		>
 				{/* Folder header */}
 				<div className="flex h-12 md:h-16 items-center justify-between gap-3 px-4 shrink-0 md:px-5 md:border-b md:border-line">
@@ -285,7 +315,7 @@ export default function EmailListRoute() {
 							{folderName}
 						</h1>
 						{totalCount > 0 && (
-							<span className="truncate text-[13px] text-ink-3">
+							<span className="min-w-0 shrink-[999] truncate text-[13px] text-ink-3">
 								{totalCount} conversation{totalCount !== 1 ? "s" : ""}
 							</span>
 						)}
@@ -315,21 +345,30 @@ export default function EmailListRoute() {
 					</div>
 				</div>
 
+				{mailboxId && folder === Folders.INBOX && <WaitingStrip mailboxId={mailboxId} />}
+
 				{/* Email rows */}
-				<div className={`@container flex-1 overflow-y-auto ${showCompose ? "max-md:pb-24" : ""}`}>
+				<div ref={listRef} className={`@container flex-1 overflow-y-auto ${showCompose ? "max-md:pb-24" : ""}`}>
+				{isError && emails.length > 0 && (
+					<div role="alert" className="border-b border-line bg-suspect-tint px-4 py-2 text-[13px] text-ink md:px-5">
+						Couldn't refresh. This is the mail from the last load.
+					</div>
+				)}
 				{isRefreshing && emails.length === 0 ? (
 					<EmailListSkeleton />
+				) : isError && emails.length === 0 ? (
+					<LoadError title={`Couldn't load ${folderName}`} onRetry={handleRefresh} />
 				) : emails.length > 0 ? (
 						<div>
 							{emails.map((email) => (
 								<EmailListRow
 									key={email.id}
 									email={email}
-									isSelected={selectedEmailId === email.id}
+									isSelected={isSelected(email)}
 									onOpen={() => handleRowClick(email)}
 									onToggleStar={() => toggleStar(email)}
 									onToggleRead={() => toggleRead(email)}
-									onDelete={() => handleDelete(email.id)}
+									onDelete={() => handleDelete(email)}
 									onArchive={canArchive ? () => handleArchive(email) : undefined}
 								/>
 							))}

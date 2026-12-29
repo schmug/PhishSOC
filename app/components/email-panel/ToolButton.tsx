@@ -11,6 +11,8 @@ interface ToolButtonProps {
 	loading?: boolean;
 	/** Sits in the "More actions" sheet on phones, where it shows its label. */
 	inSheet?: boolean;
+	/** Shows its label at every size: used on a warning, where a bare icon is too coy. */
+	labelled?: boolean;
 	className?: string;
 	"aria-expanded"?: boolean;
 	"aria-controls"?: string;
@@ -24,9 +26,24 @@ export default function ToolButton({
 	disabled,
 	loading,
 	inSheet,
+	labelled,
 	className = "",
 	...aria
 }: ToolButtonProps) {
+	if (labelled) {
+		return (
+			<button
+				type="button"
+				onClick={onClick}
+				disabled={disabled || loading}
+				className={`flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-line-strong bg-raised px-3 max-md:[&>svg]:hidden text-[13px] font-medium text-ink transition-colors hover:bg-paper-2 disabled:opacity-40 md:h-9 ${className}`}
+				{...aria}
+			>
+				{loading ? <Loader size="sm" /> : icon}
+				{label}
+			</button>
+		);
+	}
 	return (
 		<Tooltip content={label} side="bottom" asChild>
 			<button

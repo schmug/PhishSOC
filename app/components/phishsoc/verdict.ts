@@ -1,3 +1,5 @@
+import { parseVerdict } from "~/types";
+
 export type Verdict = "safe" | "tag" | "quarantine" | "block" | "pending";
 
 export type VerdictTone = "safe" | "suspect" | "danger" | "info" | "muted" | "accent";
@@ -69,6 +71,11 @@ export function verdictActionToPill(
 		default:
 			return null;
 	}
+}
+
+/** True when the pipeline tagged, quarantined or blocked this mail. */
+export function isFlaggedMail(rawVerdict: string | null | undefined): boolean {
+	return verdictActionToPill(parseVerdict(rawVerdict)?.action) !== null;
 }
 
 /** Bar colour per verdict category, so a mix chart reads without its labels. */

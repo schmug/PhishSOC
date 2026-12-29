@@ -44,7 +44,7 @@ function DashboardHeader() {
 	return (
 		<div>
 			<div className="pp-eyebrow mb-1">
-				Operations · last 24 hours
+				This mailbox · last 24 hours
 			</div>
 			<h1 className="pp-title mb-2">
 				{greeting}

@@ -14,7 +14,7 @@ export default function EmailPanelHeader({
 	showThreadCount,
 }: EmailPanelHeaderProps) {
 	return (
-		<div className="px-4 pt-1 pb-3 shrink-0 md:px-6 md:pt-5 md:pb-3">
+		<div className="px-4 pt-3 pb-3 shrink-0 md:px-6 md:pt-5 md:pb-3">
 			<h2 className="text-[20px] font-semibold leading-snug text-ink break-words text-pretty">{subject}</h2>
 			{showThreadCount && (
 				<span className="text-[13px] text-ink-3 mt-1 block">

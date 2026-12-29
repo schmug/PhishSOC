@@ -9,6 +9,11 @@
    so Kumo's own `dark:` rules work alongside our token system. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* A phone on its side is wide but only ~400px tall, so the desktop layout
+   leaves no room to read. Height counts too. Keep in step with PHONE_QUERY. */
+@custom-variant md (@media (width >= 48rem) and (height >= 480px));
+@custom-variant max-md (@media (width < 48rem) or (height < 480px));
+
 /* Tailwind v4 theme: expose tokens as utilities (bg-paper, text-ink, etc.).
    Per-mode values live in :root / [data-theme="dark"] below — Tailwind reads
    the CSS variable, so a single utility resolves correctly in both modes. */
@@ -173,13 +178,43 @@ body {
 }
 
 /* Android Chrome zooms the page when a field under 16px gets focus. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-height: 479px) {
 	input:not([type="checkbox"], [type="radio"], [type="range"]),
 	textarea,
 	select,
 	.ProseMirror {
 		font-size: 16px !important;
 	}
+}
+
+/* Kumo's small buttons are 26px tall: fine for a mouse, a miss for a thumb. */
+@media (max-width: 767px), (max-height: 479px) {
+	:where(button, a):is(.h-6\.5, .size-6\.5) { min-height: 40px; min-width: 40px; }
+	:where(button, a).h-6\.5 { padding-inline: 14px; font-size: 14px; }
+}
+
+/* One line: what happened, then Undo beside it. */
+[data-base-ui-portal] > [role="region"].fixed.bottom-4 > [role="dialog"] {
+	background: var(--paper-3);
+	border-color: var(--line-strong);
+}
+[role="region"].fixed.bottom-4 .absolute.inset-0 { background: transparent; }
+div:has(> [data-toast-title]) { flex: 1; }
+div:has(> [data-toast-title]):has(button) {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding-right: 20px;
+}
+
+/* A toast sits above whatever is pinned to the bottom of a phone: the app's
+   navigation, or the reply buttons. The compose button makes room for it. */
+.pp-fab { transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 767px), (max-height: 479px) {
+	[data-base-ui-portal] > [role="region"].fixed.bottom-4 {
+		bottom: calc(4.75rem + env(safe-area-inset-bottom));
+	}
+	body:has([data-toast-title]) .pp-fab { translate: 0 -4.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -245,7 +280,7 @@ body {
 	letter-spacing: -0.01em;
 	color: var(--ink);
 }
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 480px) {
 	.pp-page { padding: 32px 40px 48px; }
 	.pp-title { font-size: 40px; }
 }
@@ -262,7 +297,9 @@ body {
 	box-shadow: var(--shadow-1);
 }
 .pp-stats > * { background: var(--raised); padding: 14px 16px; min-width: 0; }
-.pp-stats > :last-child:nth-child(odd) { grid-column: span 2; }
+@media (max-width: 767px), (max-height: 479px) {
+	.pp-stats > :last-child:nth-child(odd) { grid-column: span 2; }
+}
 }
 
 .pp-mono { font-family: var(--font-mono); font-feature-settings: "zero", "ss01"; }
@@ -274,6 +311,11 @@ body {
 	50% { opacity: 0.4; }
 }
 .pp-pulse { animation: pp-pulse 1.6s ease-in-out infinite; }
+
+/* The quoted original stays in the message; it is only folded out of the way. */
+.pp-quote-folded .ProseMirror { min-height: 120px; padding-bottom: 4px; }
+.pp-quote-folded .ProseMirror > blockquote,
+.pp-quote-folded .ProseMirror > blockquote ~ * { display: none; }
 
 /* TipTap list styles */
 .ProseMirror ul {
@@ -304,6 +346,8 @@ body {
 @keyframes pp-slide-right { from { transform: translateX(-100%); } }
 @keyframes pp-rise { from { opacity: 0; transform: translateY(12px); } }
 .pp-fade-in { animation: pp-fade-in 0.18s ease-out; }
+/* Mail measures itself after it loads. Wait that out rather than flash it cut off. */
+.pp-mail-in { animation: pp-fade-in 0.12s ease-out 0.2s backwards; }
 .pp-slide-right { animation: pp-slide-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .pp-rise { animation: pp-rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 

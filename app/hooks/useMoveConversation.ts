@@ -2,10 +2,16 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { Folders } from "shared/folders";
 import { useFeedback } from "~/lib/feedback";
 import { queryKeys } from "~/queries/keys";
 import api from "~/services/api";
 import type { Email } from "~/types";
+
+/** Deleting is a move that can be undone, except where only the real thing is left. */
+export function canTrash(folder: string): boolean {
+	return folder !== Folders.TRASH && folder !== Folders.DRAFT;
+}
 
 interface MoveArgs {
 	mailboxId: string;

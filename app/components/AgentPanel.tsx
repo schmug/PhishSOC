@@ -345,9 +345,9 @@ function AgentChatConnected({
 	};
 
 	const suggestedPrompts = [
-		"Show me the latest inbox emails",
-		"Any unread emails?",
-		"Draft a response to the latest email",
+		"What needs a reply from me?",
+		"Sum up my unread mail",
+		"Was anything suspicious today?",
 	];
 
 	return (

@@ -17,6 +17,8 @@ import ScoreRing from "~/components/phishsoc/ScoreRing";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { statusLabel, statusTone } from "~/components/phishsoc/verdict";
 import { useFeedback } from "~/lib/feedback";
+import { useEmail } from "~/queries/emails";
+import type { Email } from "~/types";
 import { STAGE_LABELS, type StageRecord, type StageStatus } from "~/lib/stage-trace";
 
 interface CaseEmail {
@@ -341,7 +343,7 @@ export default function CaseDetailRoute() {
 											to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/emails/inbox?email=${encodeURIComponent(e.email_id)}`}
 											className="block rounded-md border border-line bg-paper-2 px-3 py-2 text-[12.5px] hover:border-line-strong transition-colors"
 										>
-											<span className="pp-mono text-ink-2">{e.email_id}</span>
+											<LinkedEmail mailboxId={mailboxId ?? ""} emailId={e.email_id} />
 										</Link>
 									</li>
 								))}
@@ -744,5 +746,19 @@ function StageStatusBadge({ status }: { status: StageStatus }) {
 		<span className="pp-mono uppercase tracking-[0.04em] text-[10px]">
 			{text}
 		</span>
+	);
+}
+
+/** A case stores only the message id, so look up what a person would call it. */
+function LinkedEmail({ mailboxId, emailId }: { mailboxId: string; emailId: string }) {
+	const { data } = useEmail(mailboxId, emailId) as { data?: Email };
+	if (!data) return <span className="pp-mono text-[12px] text-ink-2 break-all">{emailId}</span>;
+	return (
+		<>
+			<span className="block truncate text-[14px] font-medium text-ink">
+				{data.subject || "(no subject)"}
+			</span>
+			<span className="block truncate text-[13px] text-ink-3">{data.sender}</span>
+		</>
 	);
 }

@@ -8,8 +8,8 @@ import {
 	GearSixIcon,
 	GlobeIcon,
 	GraphIcon,
-	MagnifyingGlassIcon,
 	MoonIcon,
+	PaperPlaneTiltIcon,
 	SparkleIcon,
 	StarIcon,
 	SunIcon,
@@ -17,11 +17,9 @@ import {
 	XIcon,
 } from "@phosphor-icons/react";
 import {
-	type FormEvent,
 	type ReactNode,
 	useCallback,
 	useEffect,
-	useRef,
 	useState,
 } from "react";
 import {
@@ -31,6 +29,8 @@ import {
 	useNavigate,
 	useParams,
 } from "react-router";
+import { useBackLayer, useBackLayers } from "~/hooks/useBackLayer";
+import { useHotkeys } from "~/hooks/useHotkeys";
 import { useUIStore } from "~/hooks/useUIStore";
 import { useDashboardSummary } from "~/queries/dashboard";
 import { useDomainStats } from "~/queries/domains";
@@ -44,11 +44,13 @@ import AccountMenu from "./AccountMenu";
 import AgentPanelSlot from "./AgentPanelSlot";
 import BottomNav from "./BottomNav";
 import Breadcrumb from "./Breadcrumb";
+import CommandBar from "./CommandBar";
 import { FolderIcon } from "./folder-icon";
 import Logo from "./Logo";
 import MailboxSwitcher from "./MailboxSwitcher";
 import NotificationsBell from "./NotificationsBell";
 import OrgAgentPanel from "./OrgAgentPanel";
+import ShortcutsDialog from "./ShortcutsDialog";
 
 type PipelineTone = "safe" | "suspect" | "danger" | "muted";
 
@@ -90,12 +92,17 @@ interface NavItemProps {
 	label: string;
 	count?: number | string;
 	end?: boolean;
+	/** The count is someone waiting on you, not a total. */
+	urgent?: boolean;
 }
 
-function NavItem({ to, icon, label, count, end }: NavItemProps) {
+function NavItem({ to, icon, label, count, end, urgent }: NavItemProps) {
+	// The open drawer has its own history entry; the new page takes its place.
+	const isDrawer = useUIStore((s) => s.isSidebarOpen);
 	return (
 		<NavLink
 			to={to}
+			replace={isDrawer}
 			end={end}
 			className={({ isActive }) =>
 				`relative flex items-center gap-3 md:gap-2.5 px-3 h-11 md:h-8 rounded-md text-[15px] md:text-[13px] transition-colors ${
@@ -116,7 +123,13 @@ function NavItem({ to, icon, label, count, end }: NavItemProps) {
 					<span className="shrink-0 text-current">{icon}</span>
 					<span className="flex-1 truncate">{label}</span>
 					{count !== undefined && (
-						<span className="pp-mono text-[11px] text-ink-3 tabular-nums">
+						<span
+							className={`text-[12px] tabular-nums ${
+								urgent
+									? "min-w-5 rounded-full bg-accent-fill px-1.5 text-center font-semibold leading-5 text-white"
+									: "text-ink-3"
+							}`}
+						>
 							{count}
 						</span>
 					)}
@@ -309,10 +322,12 @@ function FolderNavItem({
 	isFavorite,
 	onToggleFavorite,
 }: FolderNavItemProps) {
+	const isDrawer = useUIStore((s) => s.isSidebarOpen);
 	return (
 		<div className="group relative flex items-center">
 			<NavLink
 				to={`${base}/emails/${folder.id}`}
+				replace={isDrawer}
 				className={({ isActive }) =>
 					`flex-1 flex items-center gap-3 md:gap-2.5 px-3 h-11 md:h-8 rounded-md text-[15px] md:text-[13px] transition-colors ${
 						isActive
@@ -395,6 +410,8 @@ interface NavContentsProps {
 	 * list. Only defined when `mailboxId` is set.
 	 */
 	folders: Folder[] | undefined;
+	/** Emails an agent wrote that need a person before they go out. */
+	pendingSends: number;
 }
 
 // Shared sidebar contents — rendered inline on `md+` and inside the mobile
@@ -414,6 +431,7 @@ function NavContents({
 	domainMailboxes,
 	meEmail,
 	folders,
+	pendingSends,
 }: NavContentsProps) {
 	const base = mailboxId ? `/mailbox/${encodeURIComponent(mailboxId)}` : "";
 
@@ -446,7 +464,7 @@ function NavContents({
 					to="/"
 					end
 					icon={<BuildingsIcon size={16} />}
-					label="Org overview"
+					label="Overview"
 				/>
 				<NavItem to="/inbox" icon={<TrayIcon size={16} />} label="All inboxes" />
 				<NavItem
@@ -474,6 +492,15 @@ function NavContents({
 							icon={<GaugeIcon size={16} />}
 							label="Dashboard"
 						/>
+						{pendingSends > 0 && (
+							<NavItem
+								to={`${base}/send-requests`}
+								icon={<PaperPlaneTiltIcon size={16} />}
+								label="Waiting for you"
+								count={pendingSends}
+								urgent
+							/>
+						)}
 						<NavItem
 							to={`${base}/cases`}
 							icon={<BriefcaseIcon size={16} />}
@@ -602,6 +629,7 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 		closeSidebar,
 		isAgentPanelOpen,
 		toggleAgentPanel,
+		closeAgentPanel,
 	} = useUIStore();
 	const { data: mailbox } = useMailbox(mailboxId);
 	const { data: mailboxes } = useMailboxes();
@@ -646,23 +674,13 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 	const barsHidden =
 		isPaneRoute && (selectedEmailId != null || !!isComposing);
 
-	const searchInputRef = useRef<HTMLInputElement>(null);
-	const [searchQuery, setSearchQuery] = useState("");
-	const [searchKeys, setSearchKeys] = useState("Ctrl K");
+	const [showShortcuts, setShowShortcuts] = useState(false);
+	useHotkeys({ "?": () => setShowShortcuts(true) });
+	useBackLayers();
+	useBackLayer(isSidebarOpen, closeSidebar);
+	useBackLayer(isAgentPanelOpen, closeAgentPanel);
 	useEffect(() => {
-		if (/Mac|iPhone|iPad/.test(navigator.platform)) setSearchKeys("⌘K");
-	}, []);
-
-	useEffect(() => {
-		// Cmd/Ctrl+K from anywhere focuses the search input. Escape closes the
-		// mobile drawer if it's open.
 		const onKey = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-				e.preventDefault();
-				searchInputRef.current?.focus();
-				searchInputRef.current?.select();
-				return;
-			}
 			if (e.key === "Escape" && useUIStore.getState().isSidebarOpen) {
 				e.preventDefault();
 				useUIStore.getState().closeSidebar();
@@ -679,22 +697,6 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 	useEffect(() => {
 		closeSidebar();
 	}, [location.pathname, closeSidebar]);
-
-	const handleSearchSubmit = (e: FormEvent<HTMLFormElement>) => {
-		e.preventDefault();
-		const q = searchQuery.trim();
-		if (!q) return;
-		// On a mailbox-scoped route, scope the search to that mailbox. On every
-		// other route (org-level: `/`, `/settings`, `/mailboxes`, `/domains`,
-		// `/domains/:domain`) fall back to the org-scope search route (#197).
-		if (mailboxId) {
-			navigate(
-				`/mailbox/${encodeURIComponent(mailboxId)}/search?q=${encodeURIComponent(q)}`,
-			);
-		} else {
-			navigate(`/search?q=${encodeURIComponent(q)}`);
-		}
-	};
 
 	const navContents = (
 		<NavContents
@@ -715,11 +717,19 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 			domainMailboxes={domainStats?.mailboxes}
 			meEmail={me?.email}
 			folders={folders}
+			pendingSends={dashboardSummary?.pendingSendRequests ?? 0}
 		/>
 	);
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-paper text-ink">
+			<a
+				href="#main"
+				className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-accent-fill focus:px-4 focus:py-2.5 focus:text-[14px] focus:font-medium focus:text-white"
+			>
+				Skip to content
+			</a>
+			<ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
 			{/* Sidebar — 232px on desktop. On `<md` the same contents are surfaced
 			    via the drawer below, opened from the bottom bar. */}
 			<aside className="hidden md:flex w-[232px] shrink-0 flex-col bg-frame border-r border-line">
@@ -765,26 +775,12 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 					<div className="hidden lg:block min-w-0 flex-1">
 						<Breadcrumb />
 					</div>
-					<form
-						role="search"
-						onSubmit={handleSearchSubmit}
-						className="flex items-center gap-2 flex-1 lg:flex-none lg:w-[340px] h-11 md:h-9 rounded-full md:rounded-md border border-line bg-raised px-3.5 md:px-3 transition-colors focus-within:border-accent"
-					>
-						<MagnifyingGlassIcon size={16} className="shrink-0 text-ink-3" />
-						<input
-							ref={searchInputRef}
-							type="search"
-							enterKeyHint="search"
-							value={searchQuery}
-							onChange={(e) => setSearchQuery(e.target.value)}
-							className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-ink placeholder:text-ink-3"
-							placeholder={mailboxId ? "Search this mailbox" : "Search all mail"}
-							aria-label="Search"
-						/>
-						<kbd className="hidden md:block shrink-0 rounded border border-line px-1.5 py-px font-sans text-[11px] text-ink-3">
-							{searchKeys}
-						</kbd>
-					</form>
+					<CommandBar
+						mailboxId={mailboxId}
+						mailboxes={inboxMailboxes}
+						folders={folders}
+						onShowShortcuts={() => setShowShortcuts(true)}
+					/>
 					<div className="md:ml-auto lg:ml-0 flex items-center gap-1.5 shrink-0">
 						<NotificationsBell mailboxId={mailboxId} />
 						{/* Mailbox routes pass `rightPanel={<AgentSidebar />}` (the
@@ -818,7 +814,7 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 				    Below xl the slot renders a slide-over that owns its own
 				    positioning and doesn't push the main column. */}
 				<div className="flex-1 flex min-h-0 overflow-hidden">
-					<main className="flex-1 min-w-0 overflow-y-auto flex flex-col">
+					<main id="main" tabIndex={-1} className="outline-none flex-1 min-w-0 overflow-y-auto flex flex-col">
 						<div className="flex-1 min-h-0">{children}</div>
 					</main>
 					{rightPanel ? (

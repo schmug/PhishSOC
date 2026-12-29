@@ -11,7 +11,7 @@ import {
 	PencilSimpleIcon,
 	TrashIcon,
 } from "@phosphor-icons/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
 import SenderAvatar from "~/components/SenderAvatar";
@@ -24,7 +24,8 @@ import {
 	rewriteInlineImages,
 	stripHtml,
 } from "~/lib/utils";
-import type { Email } from "~/types";
+import { type VerdictTone, verdictActionToPill } from "~/components/phishsoc/verdict";
+import { type Email, parseVerdict } from "~/types";
 
 interface ThreadMessageProps {
 	email: Email;
@@ -40,18 +41,22 @@ interface ThreadMessageProps {
 	onDeleteDraft?: () => void;
 	onViewSource?: () => void;
 	onPreviewImage?: (url: string, filename: string) => void;
+	/** Buttons for the warning on a flagged message. */
+	verdictActions?: ReactNode;
 }
 
 function Avatar({
 	isDraft,
 	isSelf,
 	sender,
+	flagged,
 }: {
 	isDraft?: boolean;
 	isSelf: boolean;
 	sender: string;
+	flagged?: VerdictTone;
 }) {
-	if (!isDraft && !isSelf) return <SenderAvatar sender={sender} size="sm" />;
+	if (!isDraft && !isSelf) return <SenderAvatar sender={sender} flagged={flagged} size="sm" />;
 	return (
 		<div
 			className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${
@@ -77,9 +82,11 @@ export default function ThreadMessage({
 	onDeleteDraft,
 	onViewSource,
 	onPreviewImage,
+	verdictActions,
 }: ThreadMessageProps) {
 	const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
 	const isSelf = email.sender === mailboxEmail;
+	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action)?.tone;
 	const containerClassName = `${!isLast ? "border-b border-line" : ""} ${isDraft ? "border-l-2 border-l-accent bg-accent-tint/30" : ""}`;
 	const senderLabel = isDraft ? "Draft reply" : isSelf ? "You" : email.sender;
 	const contentId = `thread-message-content-${email.id}`;
@@ -94,7 +101,7 @@ export default function ThreadMessage({
 					aria-expanded={isExpanded}
 					aria-controls={contentId}
 				>
-					<Avatar isDraft={isDraft} isSelf={isSelf} sender={email.sender} />
+					<Avatar isDraft={isDraft} isSelf={isSelf} sender={email.sender} flagged={flagged} />
 					<div className="flex-1 min-w-0">
 						<div className="flex items-center justify-between gap-3">
 							<span className="text-sm font-medium text-ink truncate">
@@ -132,6 +139,7 @@ export default function ThreadMessage({
 									isDraft={isDraft}
 									isSelf={isSelf}
 									sender={email.sender}
+									flagged={flagged}
 								/>
 							</div>
 						</button>
@@ -178,17 +186,16 @@ export default function ThreadMessage({
 					</div>
 				</div>
 
-				<div id={contentId} className="md:ml-[44px]">
-					<SecurityVerdictPanel email={email} inset={false} />
+				<div id={contentId} className="max-w-[760px] md:ml-[44px]">
+					<SecurityVerdictPanel email={email} inset={false} actions={verdictActions} />
 					{inspectedUrl && mailboxId && (
-						<div className="mb-3">
-							<SafeLinkInspector
-								href={inspectedUrl}
-								emailId={email.id}
-								mailboxId={mailboxId}
-								onClose={() => setInspectedUrl(null)}
-							/>
-						</div>
+						<SafeLinkInspector
+							href={inspectedUrl}
+							emailId={email.id}
+							mailboxId={mailboxId}
+							isFlagged={!!flagged}
+							onClose={() => setInspectedUrl(null)}
+						/>
 					)}
 					<EmailIframe
 						body={rewriteInlineImages(
@@ -198,6 +205,7 @@ export default function ThreadMessage({
 							email.attachments,
 						)}
 						autoSize
+						defuseLinks={!!flagged}
 						onLinkClick={setInspectedUrl}
 					/>
 				</div>

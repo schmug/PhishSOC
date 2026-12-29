@@ -4,6 +4,9 @@
 
 import { useEffect, useState } from "react";
 
+/** Same rule as the `max-md` variant in index.css: narrow, or a phone on its side. */
+export const PHONE_QUERY = "(max-width: 767px), (max-height: 479px)";
+
 // SSR-safe `matchMedia` subscription. Returns `false` until mount so server
 // renders never assume desktop layout — a brief slide-over flash on hydration
 // at desktop sizes is preferable to dropping `role=dialog` semantics on a

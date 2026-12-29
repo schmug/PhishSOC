@@ -11,7 +11,15 @@ import EmailPanelHeader from "~/components/email-panel/EmailPanelHeader";
 import EmailPanelToolbar, { ReplyBar } from "~/components/email-panel/EmailPanelToolbar";
 import SingleMessageView from "~/components/email-panel/SingleMessageView";
 import ThreadMessage from "~/components/email-panel/ThreadMessage";
+import SecurityVerdictPanel from "~/components/email-panel/SecurityVerdictPanel";
+import BlockSenderButton from "~/components/BlockSenderButton";
+import LoadError from "~/components/LoadError";
+import NotPhishButton from "~/components/NotPhishButton";
+import ReportPhishButton from "~/components/ReportPhishButton";
+import { isFlaggedMail } from "~/components/phishsoc/verdict";
+import { useHotkeys } from "~/hooks/useHotkeys";
 import { useFeedback } from "~/lib/feedback";
+import { readUnsent, unsentKey } from "~/lib/unsent";
 import { requestStepUpConfirmation, StepUpNoPasskeyError } from "~/lib/step-up-confirm";
 import { requiredRiskMessage, serverRequiredRisk } from "~/lib/send-risk-preview";
 import SendRiskReasons from "~/components/SendRiskReasons";
@@ -28,7 +36,7 @@ import {
 } from "~/queries/emails";
 import { useFolders } from "~/queries/folders";
 import { useMailbox } from "~/queries/mailboxes";
-import { useMoveConversation } from "~/hooks/useMoveConversation";
+import { canTrash, useMoveConversation } from "~/hooks/useMoveConversation";
 import { useUIStore } from "~/hooks/useUIStore";
 import type { Email, Folder, Mailbox } from "~/types";
 
@@ -57,16 +65,23 @@ export default function EmailPanel({
 	emailId,
 	mailboxId: mailboxIdProp,
 	folder: folderProp,
+	onDone,
 }: {
 	emailId: string;
 	/** Overrides :mailboxId — set by /inbox, which has no route param. */
 	mailboxId?: string;
 	folder?: string;
+	/** The message left this folder. Defaults to closing the pane. */
+	onDone?: () => void;
 }) {
 	const params = useParams<{ mailboxId: string; folder: string }>();
 	const mailboxId = mailboxIdProp ?? params.mailboxId;
 	const folder = folderProp ?? params.folder;
-	const { data: email } = useEmail(mailboxId, emailId) as { data?: Email };
+	const {
+		data: email,
+		isError,
+		refetch,
+	} = useEmail(mailboxId, emailId) as { data?: Email; isError?: boolean; refetch: () => void };
 	const { data: threadRepliesRaw } = useThreadReplies(
 		mailboxId,
 		email?.thread_id,
@@ -84,7 +99,9 @@ export default function EmailPanel({
 	};
 	const { closePanel, startCompose, isComposing } = useUIStore();
 	const moveConversation = useMoveConversation();
+	const done = onDone ?? closePanel;
 	const feedback = useFeedback();
+	const isSidecar = Boolean(currentMailbox?.sidecar || currentMailbox?.settings?.sidecar);
 	const [isSending, setIsSending] = useState(false);
 	const [draftPreflight, setDraftPreflight] = useState<{
 		tier: 0 | 1 | 2;
@@ -190,7 +207,39 @@ export default function EmailPanel({
 		email?.body,
 	]);
 
+	const isFlagged = allMessages.some((m) => isFlaggedMail(m.security_verdict));
+	const reply = (mode: "reply" | "reply-all" | "forward") =>
+		startCompose({ mode, originalEmail: mode === "forward" ? email : lastReceivedMessage });
+	const canReply = !!email && !isDraftFolder && !isComposing;
+	useHotkeys(
+		canReply
+			? { r: () => reply("reply"), a: () => reply("reply-all"), f: () => reply("forward") }
+			: {},
+	);
+
+	if (!email && isError) {
+		return (
+			<LoadError
+				title="Couldn't open this message"
+				onRetry={() => refetch()}
+				secondary={{ label: "Close", onClick: closePanel }}
+			/>
+		);
+	}
 	if (!email) return <EmailPanelSkeleton />;
+
+	const phishActions = (msg: Email) => (
+		<>
+			<ReportPhishButton labelled mailboxId={mailboxId} emailId={msg.id} />
+			<BlockSenderButton
+				labelled
+				mailboxId={mailboxId}
+				email={msg}
+				isSidecar={isSidecar}
+			/>
+			<NotPhishButton labelled mailboxId={mailboxId} emailId={msg.id} />
+		</>
+	);
 
 	const draftSendTier = draftPreflight?.tier ?? 0;
 	const draftPrimaryRecipient = email.recipient
@@ -210,7 +259,7 @@ export default function EmailPanel({
 				{ mailboxId, id: email.id, folderId },
 				{ onError: () => feedback.error("Couldn't move email.") },
 			);
-			closePanel();
+			done();
 		}
 	};
 	const currentFolder = folder || email.folder_id || Folders.INBOX;
@@ -224,17 +273,26 @@ export default function EmailPanel({
 			to: Folders.ARCHIVE,
 			done: "Archived",
 		});
-		closePanel();
+		done();
 	};
 	const handleDelete = () => {
-		if (mailboxId) {
-			if (!window.confirm("Are you sure you want to delete this email?"))
+		if (mailboxId && canTrash(email.folder_id || currentFolder)) {
+			moveConversation({
+				mailboxId,
+				email,
+				from: email.folder_id || currentFolder,
+				to: Folders.TRASH,
+				done: "Moved to Trash",
+			});
+			done();
+		} else if (mailboxId) {
+			if (!window.confirm("Delete this email for good? This can't be undone."))
 				return;
 			deleteEmailMut.mutate(
 				{ mailboxId, id: email.id },
 				{ onError: () => feedback.error("Couldn't delete email.") },
 			);
-			closePanel();
+			done();
 		}
 	};
 
@@ -400,7 +458,8 @@ export default function EmailPanel({
 				mailboxId={mailboxId}
 				isDraftFolder={isDraftFolder}
 				isSending={isSending}
-				isSidecar={Boolean(currentMailbox?.sidecar || currentMailbox?.settings?.sidecar)}
+				isSidecar={isSidecar}
+				isFlagged={isFlagged}
 				moveToFolders={moveToFolders}
 				onBack={closePanel}
 				onSendDraft={() => handleSendDraft()}
@@ -425,6 +484,10 @@ export default function EmailPanel({
 			/>
 
 			<div className="flex-1 overflow-y-auto">
+				{/* The warning comes before anything the sender wrote. */}
+				{isFlagged && !hasThread && (
+					<SecurityVerdictPanel email={email} banner actions={phishActions(email)} />
+				)}
 				<EmailPanelHeader
 					subject={email.subject}
 					messageCount={allMessages.length}
@@ -439,6 +502,7 @@ export default function EmailPanel({
 								email={msg}
 								mailboxId={mailboxId}
 								mailboxEmail={currentMailbox?.email}
+								verdictActions={isDraft ? undefined : phishActions(msg)}
 								isLast={idx === allMessages.length - 1}
 								isDraft={isDraft}
 								isSending={isDraft ? isSending : false}
@@ -458,6 +522,7 @@ export default function EmailPanel({
 					})
 				) : (
 					<SingleMessageView
+						hideVerdict={isFlagged}
 						email={email}
 						mailboxId={mailboxId}
 						onPreviewImage={(url, filename) =>
@@ -467,13 +532,15 @@ export default function EmailPanel({
 				)}
 			</div>
 
-			{!isDraftFolder && !isComposing && (
+			{canReply && (
 				<ReplyBar
-					onReply={() => startCompose({ mode: "reply", originalEmail: lastReceivedMessage })}
-					onReplyAll={() =>
-						startCompose({ mode: "reply-all", originalEmail: lastReceivedMessage })
+					hasUnsentReply={
+						!!lastReceivedMessage &&
+						readUnsent(unsentKey({ mode: "reply", originalEmail: lastReceivedMessage })) !== null
 					}
-					onForward={() => startCompose({ mode: "forward", originalEmail: email })}
+					onReply={() => reply("reply")}
+					onReplyAll={() => reply("reply-all")}
+					onForward={() => reply("forward")}
 				/>
 			)}
 

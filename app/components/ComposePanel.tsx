@@ -5,12 +5,14 @@
 import { Banner, Button, Input } from "@cloudflare/kumo";
 import {
 	PaperPlaneTiltIcon,
+	ShieldWarningIcon,
 	XIcon,
 } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useComposeForm } from "~/hooks/useComposeForm";
 import { useUIStore } from "~/hooks/useUIStore";
+import { isFlaggedMail } from "~/components/phishsoc/verdict";
 import { writeLastFrom } from "~/lib/compose-from";
 import RichTextEditor from "./RichTextEditor";
 import SendRiskReasons from "./SendRiskReasons";
@@ -69,9 +71,21 @@ export default function ComposePanel({
 		formTitle,
 		handleSaveDraft,
 		handleSend,
+		handleDiscard,
 		closeCompose,
 		closePanel,
-	} = useComposeForm(mailboxId, folder);
+	} = useComposeForm(mailboxId, folder, { keepUnsent: true });
+
+	// A reply starts in the text, everything else at the first empty field.
+	const isReply = composeOptions.mode === "reply" || composeOptions.mode === "reply-all";
+	const startsInBody = isReply || !!composeOptions.draftEmail;
+	const toRef = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		if (!startsInBody) toRef.current?.focus();
+	}, [startsInBody, composeOptions]);
+
+	const original = composeOptions.originalEmail;
+	const isFlagged = isReply && isFlaggedMail(original?.security_verdict);
 
 	const sendTier = preflight?.tier ?? 0;
 	const sendLabel =
@@ -115,6 +129,19 @@ export default function ComposePanel({
 					</div>
 				)}
 
+				{isFlagged && (
+					<div
+						role="note"
+						className="flex shrink-0 items-start gap-2.5 border-b border-danger/40 bg-danger-tint px-4 py-2.5 text-[13px] leading-snug text-ink md:px-6"
+					>
+						<ShieldWarningIcon size={18} weight="fill" className="mt-px shrink-0 text-danger" />
+						<span>
+							<b className="font-semibold">You are answering flagged mail.</b> A reply tells the
+							sender this address is read. Send no passwords, codes or payment details.
+						</span>
+					</div>
+				)}
+
 				{showFromPicker && fromPicker && (
 					<Row id="compose-from" label="From">
 						<select
@@ -140,6 +167,7 @@ export default function ComposePanel({
 				)}
 				<Row id="compose-to" label="To">
 					<input
+						ref={toRef}
 						id="compose-to"
 						type="text"
 						inputMode="email"
@@ -202,7 +230,7 @@ export default function ComposePanel({
 				</Row>
 
 				<div className="flex min-h-[220px] flex-1 flex-col">
-					<RichTextEditor value={body} onChange={setBody} />
+					<RichTextEditor value={body} onChange={setBody} autoFocus={startsInBody} />
 				</div>
 				<div className="px-4 empty:hidden md:px-6">
 					<SendRiskReasons reasons={preflight?.reasons} />
@@ -225,7 +253,7 @@ export default function ComposePanel({
 					<Button
 						type="button"
 						variant="ghost"
-						onClick={closeCompose}
+						onClick={handleDiscard}
 						disabled={isSending}
 						className="max-md:h-11 mr-auto"
 					>

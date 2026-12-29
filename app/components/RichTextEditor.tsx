@@ -6,6 +6,7 @@ import { Button, Tooltip } from "@cloudflare/kumo";
 import {
 	ArrowClockwiseIcon,
 	ArrowCounterClockwiseIcon,
+	DotsThreeIcon,
 	LinkBreakIcon,
 	LinkSimpleIcon,
 	ListBulletsIcon,
@@ -26,16 +27,19 @@ import { TextStyle } from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface RichTextEditorProps {
 	value: string;
 	onChange: (value: string) => void;
+	/** Put the cursor above the quoted text once the message is loaded. */
+	autoFocus?: boolean;
 }
 
 export default function RichTextEditor({
 	value,
 	onChange,
+	autoFocus = true,
 }: RichTextEditorProps) {
 	const editor = useEditor({
 		extensions: [
@@ -60,16 +64,20 @@ export default function RichTextEditor({
 		},
 	});
 
+	const [showQuote, setShowQuote] = useState(false);
+	const hasQuote = /<blockquote[\s\S]*<\/blockquote>(<p>(<br[^>]*>)?<\/p>)*$/.test(value);
+
+	const isFocusDue = useRef(autoFocus);
 	useEffect(() => {
 		if (editor && !editor.isDestroyed && value !== editor.getHTML()) {
 			editor.commands.setContent(value);
-			// Place cursor at the start of the document (above quoted text)
-			const rafId = requestAnimationFrame(() => {
-				if (!editor.isDestroyed) {
-					editor.commands.focus('start');
-				}
+			// Loading the message rewrites its markup, which runs this effect again,
+			// so the frame is not cancelled on cleanup.
+			if (!isFocusDue.current) return;
+			isFocusDue.current = false;
+			requestAnimationFrame(() => {
+				if (!editor.isDestroyed) editor.commands.focus("start");
 			});
-			return () => cancelAnimationFrame(rafId);
 		}
 	}, [value, editor]);
 
@@ -231,8 +239,18 @@ export default function RichTextEditor({
 			</div>
 
 			{/* Editor content */}
-			<div className="flex-1">
+			<div className={`flex-1 ${hasQuote && !showQuote ? "pp-quote-folded" : ""}`}>
 				<EditorContent editor={editor} />
+				{hasQuote && !showQuote && (
+					<button
+						type="button"
+						onClick={() => setShowQuote(true)}
+						className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-md bg-paper-2 px-3 text-[13px] text-ink-3 hover:text-ink md:mx-6 md:h-7"
+					>
+						<DotsThreeIcon size={18} weight="bold" />
+						Show quoted text
+					</button>
+				)}
 			</div>
 		</div>
 	);

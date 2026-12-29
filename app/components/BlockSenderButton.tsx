@@ -24,10 +24,12 @@ export default function BlockSenderButton({
 	mailboxId,
 	email,
 	isSidecar = false,
+	labelled,
 }: {
 	mailboxId?: string;
 	email: Email;
 	isSidecar?: boolean;
+	labelled?: boolean;
 }) {
 	const feedback = useFeedback();
 	const [open, setOpen] = useState(false);
@@ -101,6 +103,7 @@ export default function BlockSenderButton({
 		<Dialog.Root open={open} onOpenChange={setOpen}>
 			<ToolButton
 				inSheet
+				labelled={labelled}
 				label="Block sender"
 				icon={<ProhibitIcon size={18} />}
 				onClick={openFresh}

@@ -28,6 +28,7 @@ import NotPhishButton from "~/components/NotPhishButton";
 import ToolButton from "~/components/email-panel/ToolButton";
 import ReportPhishButton from "~/components/ReportPhishButton";
 import { FolderIcon } from "~/components/phishsoc/folder-icon";
+import { useBackLayer } from "~/hooks/useBackLayer";
 import type { Email, Folder } from "~/types";
 
 interface EmailPanelToolbarProps {
@@ -37,6 +38,8 @@ interface EmailPanelToolbarProps {
 	isSending: boolean;
 	/** Sidecar (Gmail-polled) mailbox: blocklist `reject` degrades to drop. */
 	isSidecar?: boolean;
+	/** The warning on the message carries the phishing actions instead. */
+	isFlagged?: boolean;
 	moveToFolders: Folder[];
 	onBack: () => void;
 	onSendDraft: () => void;
@@ -56,6 +59,7 @@ export default function EmailPanelToolbar({
 	isDraftFolder,
 	isSending,
 	isSidecar = false,
+	isFlagged = false,
 	moveToFolders,
 	onBack,
 	onSendDraft,
@@ -68,6 +72,7 @@ export default function EmailPanelToolbar({
 	onDelete,
 }: EmailPanelToolbarProps) {
 	const [sheetOpen, setSheetOpen] = useState(false);
+	useBackLayer(sheetOpen, () => setSheetOpen(false));
 	useEffect(() => {
 		if (!sheetOpen) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -178,12 +183,16 @@ export default function EmailPanelToolbar({
 					}}
 				/>
 				<div className="contents" onClick={() => setSheetOpen(false)}>
-					<div aria-hidden className="mx-1.5 hidden h-5 w-px bg-line md:block" />
-					<ReportPhishButton mailboxId={mailboxId} emailId={email.id} />
-					<NotPhishButton mailboxId={mailboxId} emailId={email.id} />
-					{!isDraftFolder ? (
-						<BlockSenderButton mailboxId={mailboxId} email={email} isSidecar={isSidecar} />
-					) : null}
+					{!isFlagged && <div aria-hidden className="mx-1.5 hidden h-5 w-px bg-line md:block" />}
+					{!isFlagged && (
+						<>
+							<ReportPhishButton mailboxId={mailboxId} emailId={email.id} />
+							<NotPhishButton mailboxId={mailboxId} emailId={email.id} />
+							{!isDraftFolder && (
+								<BlockSenderButton mailboxId={mailboxId} email={email} isSidecar={isSidecar} />
+							)}
+						</>
+					)}
 					<ToolButton
 						inSheet
 						label="View source"
@@ -208,15 +217,21 @@ export function ReplyBar({
 	onReply,
 	onReplyAll,
 	onForward,
-}: { onReply: () => void; onReplyAll: () => void; onForward: () => void }) {
+	hasUnsentReply,
+}: {
+	onReply: () => void;
+	onReplyAll: () => void;
+	onForward: () => void;
+	hasUnsentReply?: boolean;
+}) {
 	const cls =
-		"flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line bg-raised px-3 text-[14px] font-medium text-ink transition-colors hover:bg-paper-2 hover:border-line-strong md:h-9 md:flex-none md:px-4 md:text-[13px]";
+		"flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-line bg-raised px-2 text-[14px] font-medium text-ink transition-colors hover:bg-paper-2 hover:border-line-strong md:h-9 md:flex-none md:px-4 md:text-[13px]";
 	return (
 		<div className="shrink-0 border-t border-line bg-paper pp-safe-b">
 			<div className="flex items-center gap-2 px-3 py-2.5 md:px-6">
 				<button type="button" onClick={onReply} className={cls}>
 					<ArrowBendUpLeftIcon size={17} />
-					Reply
+					{hasUnsentReply ? "Continue reply" : "Reply"}
 				</button>
 				<button type="button" onClick={onReplyAll} className={cls}>
 					<ArrowBendDoubleUpLeftIcon size={17} />

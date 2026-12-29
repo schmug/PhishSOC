@@ -16,9 +16,11 @@ import { useFeedback } from "~/lib/feedback";
 export default function ReportPhishButton({
 	mailboxId,
 	emailId,
+	labelled,
 }: {
 	mailboxId?: string;
 	emailId: string;
+	labelled?: boolean;
 }) {
 	const navigate = useNavigate();
 	const feedback = useFeedback();
@@ -50,6 +52,7 @@ export default function ReportPhishButton({
 	return (
 		<ToolButton
 			inSheet
+			labelled={labelled}
 			label="Report as phish"
 			icon={<ShieldWarningIcon size={18} />}
 			onClick={handle}
