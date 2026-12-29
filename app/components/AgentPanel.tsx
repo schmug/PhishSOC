@@ -392,7 +392,7 @@ function AgentChatConnected({
 								className="text-accent"
 							/>
 						</div>
-						<p className="text-xs text-ink-3 text-center leading-relaxed px-4">
+						<p className="text-[14px] text-ink-3 text-center leading-relaxed px-4 text-balance">
 							I can read emails, search conversations, and draft
 							replies.
 						</p>
@@ -404,7 +404,7 @@ function AgentChatConnected({
 									onClick={() =>
 										sendMessage({ text: prompt })
 									}
-									className="text-left px-3 py-2 rounded-lg border border-line text-xs text-ink hover:bg-paper-2 hover:border-line-strong transition-colors cursor-pointer bg-transparent"
+									className="text-left px-3.5 py-3 rounded-lg border border-line text-[14px] text-ink hover:bg-paper-2 hover:border-line-strong transition-colors cursor-pointer bg-transparent"
 								>
 									{prompt}
 								</button>

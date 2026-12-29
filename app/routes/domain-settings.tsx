@@ -328,9 +328,9 @@ export default function DomainSettingsRoute() {
 
 	return (
 		<Shell>
-			<div className="max-w-2xl px-4 py-4 md:px-8 md:py-6 h-full overflow-y-auto">
-				<h1 className="pp-serif text-ink mb-2">Domain settings — {domain}</h1>
-				<p className="text-xs text-ink-3 mb-6 max-w-xl">
+			<div className="max-w-3xl px-4 pt-3 pb-10 md:px-10 md:py-8 h-full overflow-y-auto">
+				<h1 className="pp-title mb-2">Domain settings — {domain}</h1>
+				<p className="text-[13px] text-ink-3 mb-6 max-w-xl">
 					Defaults for every mailbox under{" "}
 					<code className="pp-mono">{domain}</code>. Inheritance order: mailbox
 					&gt; domain &gt; org &gt; system default. Fields left blank inherit
@@ -343,7 +343,7 @@ export default function DomainSettingsRoute() {
 
 				<div className="space-y-6">
 					{/* Agent System Prompt */}
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<div className="flex items-center justify-between mb-4">
 							<div className="flex items-center gap-2">
 								<RobotIcon size={16} weight="duotone" className="text-ink-3" />
@@ -377,13 +377,13 @@ export default function DomainSettingsRoute() {
 					</div>
 
 					{/* Behavior */}
-					<div className="pp-card p-5">
-						<div className="text-sm font-medium text-ink mb-4">Behavior</div>
+					<div className="pp-card p-4 md:p-5">
+						<div className="text-[15px] font-semibold text-ink mb-4">Behavior</div>
 
 						<label className="flex items-start justify-between gap-3 mb-5">
 							<span className="flex flex-col">
 								<span className="text-sm text-ink">Auto-draft replies</span>
-								<span className="text-xs text-ink-3 mt-1 max-w-md">
+								<span className="text-[13px] text-ink-3 mt-1 max-w-md">
 									Default for every mailbox under this domain.
 								</span>
 							</span>
@@ -407,7 +407,7 @@ export default function DomainSettingsRoute() {
 								id="domain-agent-model-select"
 								value={modelChoice}
 								onChange={(e) => setModelChoice(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 							>
 								{availableModels.map((m) => (
 									<option key={m} value={m}>
@@ -422,10 +422,10 @@ export default function DomainSettingsRoute() {
 									placeholder="@cf/your/model"
 									value={customModel}
 									onChange={(e) => setCustomModel(e.target.value)}
-									className="mt-2 w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
+									className="mt-2 w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
 								/>
 							)}
-							<p className="text-xs text-ink-3 mt-2">
+							<p className="text-[13px] text-ink-3 mt-2">
 								Used for chat and auto-draft for every mailbox under this
 								domain.
 							</p>
@@ -441,7 +441,7 @@ export default function DomainSettingsRoute() {
 					/>
 
 					{/* Security defaults */}
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<div className="flex items-center justify-between mb-3">
 							<span className="text-sm font-medium text-ink inline-flex items-center gap-2">
 								Security
@@ -454,7 +454,7 @@ export default function DomainSettingsRoute() {
 								<button
 									type="button"
 									onClick={resetSecurity}
-									className="text-xs text-ink-3 underline hover:text-ink"
+									className="text-[13px] text-ink-3 underline hover:text-ink"
 									data-testid="reset-security"
 								>
 									Reset to inherited
@@ -462,7 +462,7 @@ export default function DomainSettingsRoute() {
 							)}
 						</div>
 						{!securityOverride && (
-							<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-xs text-ink-3">
+							<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-[13px] text-ink-3">
 								Inheriting the org-wide security block. Editing below promotes
 								this domain to an override that{" "}
 								<strong>replaces the entire upstream security block</strong> for
@@ -480,12 +480,12 @@ export default function DomainSettingsRoute() {
 					</div>
 
 					{/* Sender blocklist — owned by /api/v1/domains/:domain/blocklist, not this form. */}
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<BlockedSendersPanel tier="domain" domain={domain} />
 					</div>
 
 					{/* Threat-intel hub */}
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<div className="flex items-center justify-between mb-3">
 							<span className="text-sm font-medium text-ink inline-flex items-center gap-2">
 								Threat-intel hub
@@ -495,7 +495,7 @@ export default function DomainSettingsRoute() {
 								<button
 									type="button"
 									onClick={resetHub}
-									className="text-xs text-ink-3 underline hover:text-ink"
+									className="text-[13px] text-ink-3 underline hover:text-ink"
 									data-testid="reset-hub"
 								>
 									Reset to inherited
@@ -515,8 +515,8 @@ export default function DomainSettingsRoute() {
 					</div>
 
 					{/* Catch-all intel */}
-					<div className="pp-card p-5">
-						<div className="text-sm font-medium text-ink mb-4">
+					<div className="pp-card p-4 md:p-5">
+						<div className="text-[15px] font-semibold text-ink mb-4">
 							Catch-all intel
 						</div>
 						<label className="flex items-start justify-between gap-3">
@@ -524,7 +524,7 @@ export default function DomainSettingsRoute() {
 								<span className="text-sm text-ink">
 									Enable catch-all probe capture
 								</span>
-								<span className="text-xs text-ink-3 mt-1 max-w-md">
+								<span className="text-[13px] text-ink-3 mt-1 max-w-md">
 									Capture directory-harvest probe emails for this domain. Probes
 									are stored in the catch-all dashboard card for analysis.
 								</span>
@@ -540,13 +540,13 @@ export default function DomainSettingsRoute() {
 					</div>
 
 					{/* Inline gateway relay */}
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<label className="flex items-start justify-between gap-3 mb-4">
 							<span className="flex flex-col">
 								<span className="text-sm font-medium text-ink">
 									Inline gateway relay
 								</span>
-								<span className="text-xs text-ink-3 mt-1 max-w-md">
+								<span className="text-[13px] text-ink-3 mt-1 max-w-md">
 									Relay scored inbound mail for this domain to a backend over
 									SMTP submission (port 587/465 — port 25 is not possible from
 									Workers).
@@ -576,7 +576,7 @@ export default function DomainSettingsRoute() {
 										placeholder="smtp-relay.gmail.com"
 										value={relayHost}
 										onChange={(e) => setRelayHost(e.target.value)}
-										className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+										className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 									/>
 								</div>
 
@@ -595,7 +595,7 @@ export default function DomainSettingsRoute() {
 											placeholder="587"
 											value={relayPort}
 											onChange={(e) => setRelayPort(e.target.value)}
-											className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+											className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 										/>
 									</div>
 									<label className="flex items-center gap-2 mt-6">
@@ -634,17 +634,17 @@ export default function DomainSettingsRoute() {
 										className={`w-full rounded-md border bg-paper-2 px-3 py-2 text-sm placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono ${
 											relayCredentialsSecret &&
 											!relayCredentialsSecret.startsWith("RELAY_CREDS_")
-												? "border-red-500 text-red-500"
+												? "border-red-500 text-danger"
 												: "border-line text-ink"
 										}`}
 									/>
 									{relayCredentialsSecret &&
 										!relayCredentialsSecret.startsWith("RELAY_CREDS_") && (
-											<p role="alert" className="text-xs text-red-500 mt-2">
+											<p role="alert" className="text-xs text-danger mt-2">
 												Secret name must start with RELAY_CREDS_
 											</p>
 										)}
-									<p className="text-xs text-ink-3 mt-2">
+									<p className="text-[13px] text-ink-3 mt-2">
 										Worker Secret containing{" "}
 										<code className="pp-mono">{`{"user":"...","pass":"..."}`}</code>{" "}
 										JSON — set with{" "}
@@ -667,7 +667,7 @@ export default function DomainSettingsRoute() {
 												e.target.value as "relay" | "hold" | "drop",
 											)
 										}
-										className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+										className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 									>
 										<option value="hold">
 											hold (default — keep in PhishSOC quarantine)
@@ -677,7 +677,7 @@ export default function DomainSettingsRoute() {
 										</option>
 										<option value="drop">drop</option>
 									</select>
-									<p className="text-xs text-ink-3 mt-2">
+									<p className="text-[13px] text-ink-3 mt-2">
 										Only the quarantine verdict is surfaced here in v1.
 										Allow/tag/block action mappings stay JSON-editable.
 									</p>

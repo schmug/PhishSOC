@@ -4,11 +4,10 @@
 
 import { Banner, Button, Input } from "@cloudflare/kumo";
 import {
-	FloppyDiskIcon,
 	PaperPlaneTiltIcon,
 	XIcon,
 } from "@phosphor-icons/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useParams } from "react-router";
 import { useComposeForm } from "~/hooks/useComposeForm";
 import { useUIStore } from "~/hooks/useUIStore";
@@ -90,205 +89,186 @@ export default function ComposePanel({
 	const primaryRecipient = to.split(/[,;]/)[0].trim();
 
 	return (
-		<div className="flex flex-col h-full bg-paper">
-			<div className="flex items-center justify-between px-4 py-3 border-b border-line shrink-0 md:px-6">
-				<h2 className="text-base font-semibold text-ink">{formTitle}</h2>
-				<div className="flex items-center gap-1">
-					<Button
-						variant="ghost"
-						shape="square"
-						size="sm"
-						icon={<XIcon size={18} />}
-						onClick={closeCompose}
-						disabled={isSending}
-						aria-label="Close compose"
-					/>
-				</div>
+		<form
+			onSubmit={(e) => handleSend(e, closePanel)}
+			className="flex flex-col h-full bg-raised"
+		>
+			<div className="flex h-14 md:h-12 items-center gap-2 px-1.5 border-b border-line shrink-0 md:px-6">
+				<button
+					type="button"
+					onClick={closeCompose}
+					disabled={isSending}
+					aria-label="Close compose"
+					className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink md:order-last md:h-8 md:w-8"
+				>
+					<XIcon size={20} />
+				</button>
+				<h2 className="min-w-0 flex-1 truncate text-[16px] md:text-[15px] font-semibold text-ink">
+					{formTitle}
+				</h2>
 			</div>
 
-			<form
-				onSubmit={(e) => handleSend(e, closePanel)}
-				className="flex flex-col flex-1 min-h-0 overflow-y-auto"
-			>
-				<div className="p-4 sm:p-5 md:p-6 space-y-4">
-					{error && <Banner variant="error" text={error} />}
-
-					<div className="space-y-3">
-						{showFromPicker && fromPicker && (
-							<div className="flex items-center gap-2">
-								<label htmlFor="compose-from" className="text-sm font-medium text-ink-3 w-14 shrink-0">
-									From
-								</label>
-								<select
-									id="compose-from"
-									value={pickedFromId ?? ""}
-									onChange={(e) => {
-										const v = e.target.value || null;
-										setFromId(v);
-										if (v) writeLastFrom(v);
-									}}
-									className="flex-1 min-w-0 rounded-md border border-line bg-paper px-2 py-1 text-sm text-ink"
-								>
-									<option value="" disabled>
-										Choose a mailbox…
-									</option>
-									{fromPicker.options.map((o) => (
-										<option key={o.id} value={o.id}>
-											{o.email}
-										</option>
-									))}
-								</select>
-							</div>
-						)}
-						<div className="flex items-center gap-2">
-							<label
-								htmlFor="compose-to"
-								className="text-sm font-medium text-ink-3 w-14 shrink-0"
-							>
-								To
-							</label>
-							<div className="flex-1 flex items-center gap-2 min-w-0">
-								<Input
-									id="compose-to"
-									type="text"
-									placeholder="recipient@example.com"
-									size="sm"
-									value={to}
-									onChange={(e) => setTo(e.target.value)}
-									required
-								/>
-								{!showCcBcc && (
-									<button
-										type="button"
-										onClick={() => setShowCcBcc(true)}
-										className="shrink-0 text-xs text-accent hover:text-accent-2 font-medium"
-									>
-										CC / BCC
-									</button>
-								)}
-							</div>
-						</div>
-
-						{showCcBcc && (
-							<div className="flex items-center gap-2">
-								<label
-									htmlFor="compose-cc"
-									className="text-sm font-medium text-ink-3 w-14 shrink-0"
-								>
-									CC
-								</label>
-								<div className="flex-1">
-									<Input
-										id="compose-cc"
-										type="text"
-										size="sm"
-										value={cc}
-										onChange={(e) => setCc(e.target.value)}
-										placeholder="Separate multiple addresses with commas"
-									/>
-								</div>
-							</div>
-						)}
-
-						{showCcBcc && (
-							<div className="flex items-center gap-2">
-								<label
-									htmlFor="compose-bcc"
-									className="text-sm font-medium text-ink-3 w-14 shrink-0"
-								>
-									BCC
-								</label>
-								<div className="flex-1">
-									<Input
-										id="compose-bcc"
-										type="text"
-										size="sm"
-										value={bcc}
-										onChange={(e) => setBcc(e.target.value)}
-										placeholder="Separate multiple addresses with commas"
-									/>
-								</div>
-							</div>
-						)}
-
-						<div className="flex items-center gap-2">
-							<label
-								htmlFor="compose-subject"
-								className="text-sm font-medium text-ink-3 w-14 shrink-0"
-							>
-								Subject
-							</label>
-							<div className="flex-1">
-								<Input
-									id="compose-subject"
-									type="text"
-									placeholder="Email subject"
-									size="sm"
-									value={subject}
-									onChange={(e) => setSubject(e.target.value)}
-									required
-								/>
-							</div>
-						</div>
+			<div className="flex flex-1 min-h-0 flex-col overflow-y-auto">
+				{error && (
+					<div className="px-4 pt-3 md:px-6">
+						<Banner variant="error" text={error} />
 					</div>
+				)}
 
-					<div className="border border-line rounded-md overflow-hidden bg-paper">
-						<RichTextEditor value={body} onChange={setBody} />
-					</div>
-					<SendRiskReasons reasons={preflight?.reasons} />
-					{sendTier >= 2 && (
-						<div className="mt-2">
-							<Input
-								label={`Type "${primaryRecipient}" to confirm`}
-								type="text"
-								size="sm"
-								value={confirmPhrase}
-								onChange={(e) => setConfirmPhrase(e.target.value)}
-								data-testid="confirm-phrase-input"
-							/>
-						</div>
-					)}
-				</div>
-
-				{/* Footer actions */}
-				<div className="mt-auto px-4 py-3 border-t border-line bg-paper-3/30 shrink-0 md:px-6">
-					<div className="flex items-center justify-between">
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							onClick={closeCompose}
-							disabled={isSending}
+				{showFromPicker && fromPicker && (
+					<Row id="compose-from" label="From">
+						<select
+							id="compose-from"
+							value={pickedFromId ?? ""}
+							onChange={(e) => {
+								const v = e.target.value || null;
+								setFromId(v);
+								if (v) writeLastFrom(v);
+							}}
+							className={`${FIELD} -ml-1`}
 						>
-							Discard
-						</Button>
-						<div className="flex items-center gap-2">
-							<Button
-								type="button"
-								variant="secondary"
-								size="sm"
-								loading={isSavingDraft}
-								disabled={isSending || fromMissing}
-								icon={<FloppyDiskIcon size={14} />}
-								onClick={handleSaveDraft}
-							>
-								{isSavingDraft ? "Saving..." : "Save as Draft"}
-							</Button>
-							<Button
-								type="submit"
-								variant="primary"
-								size="sm"
-								loading={isSending}
-								disabled={isSavingDraft || isSending || fromMissing}
-								icon={<PaperPlaneTiltIcon size={14} />}
-								data-testid={sendTestId}
-							>
-								{isSending ? "Sending..." : sendLabel}
-							</Button>
-						</div>
-					</div>
+							<option value="" disabled>
+								Choose a mailbox…
+							</option>
+							{fromPicker.options.map((o) => (
+								<option key={o.id} value={o.id}>
+									{o.email}
+								</option>
+							))}
+						</select>
+					</Row>
+				)}
+				<Row id="compose-to" label="To">
+					<input
+						id="compose-to"
+						type="text"
+						inputMode="email"
+						autoCapitalize="none"
+						autoCorrect="off"
+						placeholder="recipient@example.com"
+						value={to}
+						onChange={(e) => setTo(e.target.value)}
+						required
+						className={FIELD}
+					/>
+					{!showCcBcc && (
+						<button
+							type="button"
+							onClick={() => setShowCcBcc(true)}
+							className="-mr-2 h-11 md:h-9 shrink-0 px-2 text-[13px] font-medium text-ink-3 hover:text-ink"
+						>
+							CC / BCC
+						</button>
+					)}
+				</Row>
+				{showCcBcc && (
+					<>
+						<Row id="compose-cc" label="CC">
+							<input
+								id="compose-cc"
+								type="text"
+								inputMode="email"
+								autoCapitalize="none"
+								value={cc}
+								onChange={(e) => setCc(e.target.value)}
+								placeholder="Separate addresses with commas"
+								className={FIELD}
+							/>
+						</Row>
+						<Row id="compose-bcc" label="BCC">
+							<input
+								id="compose-bcc"
+								type="text"
+								inputMode="email"
+								autoCapitalize="none"
+								value={bcc}
+								onChange={(e) => setBcc(e.target.value)}
+								placeholder="Separate addresses with commas"
+								className={FIELD}
+							/>
+						</Row>
+					</>
+				)}
+				<Row id="compose-subject" label="Subject">
+					<input
+						id="compose-subject"
+						type="text"
+						placeholder="Email subject"
+						value={subject}
+						onChange={(e) => setSubject(e.target.value)}
+						required
+						className={`${FIELD} font-medium`}
+					/>
+				</Row>
+
+				<div className="flex min-h-[220px] flex-1 flex-col">
+					<RichTextEditor value={body} onChange={setBody} />
 				</div>
-			</form>
+				<div className="px-4 empty:hidden md:px-6">
+					<SendRiskReasons reasons={preflight?.reasons} />
+				</div>
+				{sendTier >= 2 && (
+					<div className="px-4 pb-3 pt-2 md:px-6 [&_input]:w-full">
+						<Input
+							label={`Type "${primaryRecipient}" to confirm`}
+							type="text"
+							value={confirmPhrase}
+							onChange={(e) => setConfirmPhrase(e.target.value)}
+							data-testid="confirm-phrase-input"
+						/>
+					</div>
+				)}
+			</div>
+
+			<div className="shrink-0 border-t border-line pp-safe-b">
+				<div className="flex items-center gap-2 px-3 py-2.5 md:px-6">
+					<Button
+						type="button"
+						variant="ghost"
+						onClick={closeCompose}
+						disabled={isSending}
+						className="max-md:h-11 mr-auto"
+					>
+						Discard
+					</Button>
+					<Button
+						type="button"
+						variant="secondary"
+						loading={isSavingDraft}
+						disabled={isSending || fromMissing}
+						onClick={handleSaveDraft}
+						className="max-md:h-11"
+					>
+						{isSavingDraft ? "Saving..." : "Save as Draft"}
+					</Button>
+					<Button
+						type="submit"
+						variant="primary"
+						loading={isSending}
+						disabled={isSavingDraft || isSending || fromMissing}
+						icon={<PaperPlaneTiltIcon size={16} />}
+						data-testid={sendTestId}
+						className="max-md:h-11 max-md:px-5"
+					>
+						{isSending ? "Sending..." : sendLabel}
+					</Button>
+				</div>
+			</div>
+		</form>
+	);
+}
+
+const FIELD =
+	"h-11 md:h-10 min-w-0 flex-1 border-0 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-4";
+
+/** One header line: the whole row reads as the field, so it needs no box. */
+function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+	return (
+		<div className="mx-4 flex shrink-0 items-center gap-2 border-b border-line focus-within:border-accent md:mx-6">
+			<label htmlFor={id} className="w-[60px] shrink-0 text-[14px] text-ink-3">
+				{label}
+			</label>
+			{children}
 		</div>
 	);
 }

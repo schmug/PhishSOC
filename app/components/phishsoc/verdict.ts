@@ -63,10 +63,19 @@ export function verdictActionToPill(
 		case "block":
 			return { tone: "danger", label: "Blocked" };
 		case "quarantine":
-			return { tone: "suspect", label: "Quarantined" };
+			return { tone: "danger", label: "Quarantined" };
 		case "tag":
 			return { tone: "suspect", label: "Suspicious" };
 		default:
 			return null;
 	}
 }
+
+/** Bar colour per verdict category, so a mix chart reads without its labels. */
+export const VERDICT_BAR = {
+	safe: "bg-safe",
+	suspicious: "bg-suspect",
+	phishing: "bg-danger",
+	spam: "bg-ink-4",
+	bec: "bg-danger",
+} as const;

@@ -19,7 +19,23 @@ export function useFeedback() {
       error: (title: string) => toasts.add({ title, variant: "error" }),
       success: (title: string) => toasts.add({ title }),
       info: (title: string) => toasts.add({ title }),
+      undo: (title: string, onUndo: () => void) => {
+        const id = toasts.add({
+          title,
+          actions: [
+            {
+              children: "Undo",
+              variant: "secondary",
+              size: "sm",
+              onClick: () => {
+                toasts.close(id);
+                onUndo();
+              },
+            },
+          ],
+        });
+      },
     }),
-    [toasts.add],
+    [toasts.add, toasts.close],
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link as RouterLink, useParams } from "react-router";
 import Shell from "~/components/phishsoc/Shell";
+import { VERDICT_BAR } from "~/components/phishsoc/verdict";
 import {
 	useCatchallIntel,
 	useDomainStats,
@@ -37,7 +38,7 @@ export default function DomainDetailRoute() {
 
 	return (
 		<Shell>
-			<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-6">
+			<div className="pp-page space-y-6">
 				<DomainHeader domain={domain ?? ""} data={data} />
 
 				{isLoading ? (
@@ -71,13 +72,13 @@ function DomainHeader({
 		: "Per-domain operations";
 	return (
 		<div>
-			<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
+			<div className="pp-eyebrow mb-1">
 				Domain · last 24 hours
 			</div>
-			<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
+			<h1 className="pp-title mb-2">
 				{domain}
 			</h1>
-			<p className="pp-serif text-[24px] leading-tight text-ink-3 max-w-2xl">
+			<p className="text-[15px] leading-snug text-ink-3 max-w-2xl">
 				{subtitle}
 			</p>
 		</div>
@@ -94,7 +95,7 @@ function DomainError({ onRetry }: { onRetry: () => void }) {
 				<div className="text-[14px] font-medium text-ink mb-1">
 					Couldn't load this domain
 				</div>
-				<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+				<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 					The domain stats endpoint didn't respond. Check the worker logs and
 					retry.
 				</p>
@@ -163,13 +164,13 @@ function KpiGrid({ data }: { data: DomainStats }) {
 		{ label: "Mailboxes", value: String(data.mailboxes.length) },
 	];
 	return (
-		<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
+		<div className="pp-stats md:grid-cols-4">
 			{kpis.map((k) => (
-				<div key={k.label} className="pp-card p-4">
-					<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+				<div key={k.label}>
+					<div className="text-[13px] text-ink-3 mb-1.5">
 						{k.label}
 					</div>
-					<div className="pp-serif text-[36px] leading-none text-ink">
+					<div className="pp-serif text-[32px] md:text-[36px] leading-none text-ink">
 						{k.value}
 					</div>
 				</div>
@@ -194,14 +195,14 @@ function VerdictMixCard({ mix }: { mix: OrgVerdictMix }) {
 	return (
 		<div className="pp-card p-5 lg:col-span-2 flex flex-col gap-3">
 			<div className="flex items-baseline justify-between gap-3">
-				<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 flex items-center gap-1.5">
+				<div className="text-[13px] font-medium text-ink-2 flex items-center gap-1.5">
 					<ShieldCheckIcon size={12} />
 					Verdict mix · 24h
 				</div>
-				<div className="text-[12px] text-ink-3">{total} classified</div>
+				<div className="text-[13px] text-ink-3">{total} classified</div>
 			</div>
 			{total === 0 ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					No classified mail in the window.
 				</p>
 			) : (
@@ -213,14 +214,14 @@ function VerdictMixCard({ mix }: { mix: OrgVerdictMix }) {
 								<div className="text-[12px] text-ink-2 w-24 shrink-0">
 									{e.label}
 								</div>
-								<div className="flex-1 h-1.5 rounded-full bg-paper-3 overflow-hidden">
+								<div className="flex-1 h-2 rounded-full bg-paper-3 overflow-hidden">
 									<div
-										className="h-full bg-accent"
+										className={`h-full rounded-full ${VERDICT_BAR[e.key]}`}
 										style={{ width: `${pct}%` }}
 										aria-hidden
 									/>
 								</div>
-								<div className="pp-mono text-[11px] text-ink-3 tabular-nums w-10 text-right">
+								<div className="pp-mono text-[13px] text-ink-3 tabular-nums w-10 text-right">
 									{e.count}
 								</div>
 							</li>
@@ -247,13 +248,13 @@ function DmarcPostureCard({
 		posture.ruaConfigured === null &&
 		posture.alignmentRate === null;
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				DMARC posture
 			</div>
 			{allNull ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					Apex-domain DMARC posture isn't ingested yet. The per-mailbox DMARC
 					dashboard surfaces the report rollups available today.
 				</p>
@@ -307,19 +308,19 @@ function MtaStsPostureCard({
 		posture.mx === null &&
 		posture.maxAge === null;
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				MTA-STS posture
 			</div>
 			{allNull ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					MTA-STS isn't published for this domain (or the lookup failed).
 					Operators configure it by publishing a `_mta-sts` TXT record plus a
 					policy file at `mta-sts.&lt;domain&gt;/.well-known/mta-sts.txt`.
 				</p>
 			) : txtPublishedPolicyAbsent ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					TXT record present (id: <span className="pp-mono">{posture.id}</span>)
 					but policy file unreachable — check that{" "}
 					<span className="pp-mono">
@@ -349,13 +350,13 @@ function MtaStsPostureCard({
 
 function BimiPostureCard({ posture }: { posture: DomainStats["bimiPosture"] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				BIMI
 			</div>
 			{posture.configured === false ? (
-				<p className="text-[12.5px] text-ink-3">not configured</p>
+				<p className="text-[13px] text-ink-3">not configured</p>
 			) : (
 				<p className="text-[12.5px] text-ink">
 					{posture.hasVmc
@@ -374,13 +375,13 @@ function SpfPostureCard({ posture }: { posture: DomainStats["spfPosture"] }) {
 		posture.mechanismCount === null &&
 		posture.totalLookups === null;
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				SPF posture
 			</div>
 			{allNull ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					SPF lookup unavailable, or no `v=spf1` record published. The dashboard
 					re-tries on the next domain stats refresh.
 				</p>
@@ -429,13 +430,13 @@ function TlsRptPostureCard({
 	const notConfigured = posture.configured !== true;
 	const endpoints = posture.endpoints ?? [];
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				TLS-RPT posture
 			</div>
 			{notConfigured ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					TLS reporting not configured for this domain (or the lookup was
 					unavailable). Operators publish a `_smtp._tls.&lt;domain&gt;` TXT
 					record like `v=TLSRPTv1; rua=mailto:tlsrpt@&lt;domain&gt;` to enable
@@ -491,13 +492,13 @@ function DkimPostureCard({ posture }: { posture: DomainStats["dkimPosture"] }) {
 	// distinguishes the two so a transient blip doesn't poison the cache.
 	const selectors = posture.selectors;
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				DKIM posture
 			</div>
 			{selectors.length === 0 ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					No DKIM selectors observed signing as this domain (`d=`) in the last
 					30 days. Selectors are lifted from messages where `header.d=` matches
 					this domain — mail your mailboxes receive from other senders is signed
@@ -538,15 +539,15 @@ const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
 
 function RufFailuresTable({ records }: { records: DmarcRufRecord[] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				DMARC RUF failures · recent
 			</div>
 			<div className="overflow-x-auto">
 				<table className="w-full text-[12px] text-ink-2">
 					<thead>
-						<tr className="text-left text-[10.5px] uppercase tracking-[0.06em] text-ink-3 border-b border-line">
+						<tr className="text-left text-[13px] font-medium text-ink-2 border-b border-line">
 							<th className="pb-2 pr-4 font-normal">Received</th>
 							<th className="pb-2 pr-4 font-normal">Source IP</th>
 							<th className="pb-2 pr-4 font-normal">Reported domain</th>
@@ -593,8 +594,8 @@ function DnssecPostureCard({ posture }: { posture: DnssecPosture }) {
 		statusText = "signed (no DS at parent — broken chain)";
 	}
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<ShieldCheckIcon size={12} />
 				DNSSEC
 			</div>
@@ -618,13 +619,13 @@ function PostureRow({ label, value }: { label: string; value: string }) {
 
 function MailboxList({ mailboxes }: { mailboxes: DomainStats["mailboxes"] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<EnvelopeIcon size={12} />
 				Mailboxes
 			</div>
 			{mailboxes.length === 0 ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					No mailboxes for this domain.
 				</p>
 			) : (
@@ -636,7 +637,7 @@ function MailboxList({ mailboxes }: { mailboxes: DomainStats["mailboxes"] }) {
 								className="flex items-center justify-between gap-3 text-[13px] text-ink hover:text-accent transition-colors"
 							>
 								<span className="truncate">{m.email}</span>
-								<span className="text-[11px] text-ink-3">Dashboard</span>
+								<span className="text-[13px] text-ink-3">Dashboard</span>
 							</RouterLink>
 						</li>
 					))}
@@ -648,8 +649,8 @@ function MailboxList({ mailboxes }: { mailboxes: DomainStats["mailboxes"] }) {
 
 function RecentCasesList({ cases }: { cases: DomainStats["recentCases"] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<BriefcaseIcon size={12} />
 				Recent cases
 			</div>
@@ -660,7 +661,7 @@ function RecentCasesList({ cases }: { cases: DomainStats["recentCases"] }) {
 						className="py-2 flex items-baseline justify-between gap-3"
 					>
 						<span className="text-[13px] text-ink truncate">{c.title}</span>
-						<span className="pp-mono text-[11px] text-ink-3 tabular-nums shrink-0">
+						<span className="pp-mono text-[13px] text-ink-3 tabular-nums shrink-0">
 							{c.status}
 						</span>
 					</li>
@@ -681,8 +682,8 @@ function CatchallProbesCard({
 }) {
 	if (isLoading) {
 		return (
-			<div className="pp-card p-5">
-				<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+			<div className="pp-card p-4 md:p-5">
+				<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 					<EyeIcon size={12} />
 					Catch-all probes
 				</div>
@@ -694,13 +695,13 @@ function CatchallProbesCard({
 	}
 
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<EyeIcon size={12} />
 				Catch-all probes
 			</div>
 			{!data || !data.enabled ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					No catch-all probe activity recorded.{" "}
 					<RouterLink
 						to={`/domains/${encodeURIComponent(domain)}/settings`}
@@ -711,14 +712,14 @@ function CatchallProbesCard({
 					to start collecting directory-harvest data.
 				</p>
 			) : data.totals.probe_count === 0 ? (
-				<p className="text-[12.5px] text-ink-3">
+				<p className="text-[13px] text-ink-3">
 					Catch-all probe capture is enabled — awaiting first probe activity.
 				</p>
 			) : (
 				<div className="space-y-5">
 					<dl className="grid grid-cols-3 gap-4">
 						<div>
-							<dt className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-1">
+							<dt className="text-[13px] font-medium text-ink-2 mb-1">
 								Probes
 							</dt>
 							<dd className="pp-serif text-[28px] leading-none text-ink">
@@ -726,7 +727,7 @@ function CatchallProbesCard({
 							</dd>
 						</div>
 						<div>
-							<dt className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-1">
+							<dt className="text-[13px] font-medium text-ink-2 mb-1">
 								Sources
 							</dt>
 							<dd className="pp-serif text-[28px] leading-none text-ink">
@@ -734,7 +735,7 @@ function CatchallProbesCard({
 							</dd>
 						</div>
 						<div>
-							<dt className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-1">
+							<dt className="text-[13px] font-medium text-ink-2 mb-1">
 								Local-parts tried
 							</dt>
 							<dd className="pp-serif text-[28px] leading-none text-ink">
@@ -761,13 +762,13 @@ function CatchallTopSourcesTable({
 }) {
 	return (
 		<div>
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+			<div className="text-[13px] font-medium text-ink-2 mb-2">
 				Top sources
 			</div>
 			<div className="overflow-x-auto">
 				<table className="w-full text-[12px] text-ink-2">
 					<thead>
-						<tr className="text-left text-[10.5px] uppercase tracking-[0.06em] text-ink-3 border-b border-line">
+						<tr className="text-left text-[13px] font-medium text-ink-2 border-b border-line">
 							<th className="pb-2 pr-4 font-normal">Source IP</th>
 							<th className="pb-2 pr-4 font-normal">Sender domain</th>
 							<th className="pb-2 pr-4 font-normal text-right">Probes</th>
@@ -808,13 +809,13 @@ function CatchallRecentSamplesTable({
 }) {
 	return (
 		<div>
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+			<div className="text-[13px] font-medium text-ink-2 mb-2">
 				Recent samples
 			</div>
 			<div className="overflow-x-auto">
 				<table className="w-full text-[12px] text-ink-2">
 					<thead>
-						<tr className="text-left text-[10.5px] uppercase tracking-[0.06em] text-ink-3 border-b border-line">
+						<tr className="text-left text-[13px] font-medium text-ink-2 border-b border-line">
 							<th className="pb-2 pr-4 font-normal">Time</th>
 							<th className="pb-2 pr-4 font-normal">Local-part</th>
 							<th className="pb-2 pr-4 font-normal">Sender</th>

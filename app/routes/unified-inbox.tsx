@@ -13,14 +13,16 @@
  */
 
 import { Banner, Button, Tooltip } from "@cloudflare/kumo";
-import { ArrowsClockwiseIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Folders } from "shared/folders";
-import EmailListRow, { hasUnread } from "~/components/EmailListRow";
+import ComposeButton from "~/components/ComposeButton";
+import EmailListRow, { EmailListSkeleton, hasUnread } from "~/components/EmailListRow";
 import MailboxSplitView from "~/components/MailboxSplitView";
 import Shell from "~/components/phishsoc/Shell";
+import { useMoveConversation } from "~/hooks/useMoveConversation";
 import { useUIStore } from "~/hooks/useUIStore";
 import { readLastFrom } from "~/lib/compose-from";
 import { useFeedback } from "~/lib/feedback";
@@ -44,11 +46,11 @@ export default function UnifiedInboxRoute() {
 	const updateEmail = useUpdateEmail();
 	const markThreadRead = useMarkThreadRead();
 	const deleteEmail = useDeleteEmail();
+	const moveConversation = useMoveConversation();
 	const feedback = useFeedback();
 
 	const emails = data?.emails ?? [];
 	const failed = data?.failed ?? [];
-	const isPanelOpen = selectedEmailId !== null || isComposing;
 
 	// A selection made on a per-mailbox page belongs to that mailbox; drop it so
 	// it can't open here against the wrong one. Must run before the deep-link effect.
@@ -111,6 +113,17 @@ export default function UnifiedInboxRoute() {
 			{ onError: () => feedback.error("Couldn't update email.") },
 		);
 
+	const handleArchive = (email: UnifiedInboxRow) => {
+		moveConversation({
+			mailboxId: email.mailbox_id,
+			email,
+			from: Folders.INBOX,
+			to: Folders.ARCHIVE,
+			done: "Archived",
+		});
+		if (selectedEmailId === email.id && selectedMailboxId === email.mailbox_id) closePanel();
+	};
+
 	const handleDelete = (email: UnifiedInboxRow) => {
 		if (!window.confirm("Are you sure you want to delete this email?")) return;
 		deleteEmail.mutate(
@@ -129,19 +142,9 @@ export default function UnifiedInboxRoute() {
 				folder={Folders.INBOX}
 				fromPicker={{ options: fromOptions, defaultId: defaultFrom }}
 			>
-				<div className="flex items-center justify-between px-4 py-3.5 border-b border-line shrink-0 md:px-5">
-					<h1 className="pp-serif text-ink">All inboxes</h1>
-					<div className="flex items-center gap-1">
-						<Tooltip content="Compose" side="bottom" asChild>
-							<Button
-								variant="ghost"
-								shape="square"
-								size="sm"
-								icon={<PencilSimpleIcon size={18} />}
-								onClick={() => startCompose()}
-								aria-label="Compose"
-							/>
-						</Tooltip>
+				<div className="flex h-12 md:h-16 items-center justify-between gap-3 px-4 shrink-0 md:px-5 md:border-b md:border-line">
+					<h1 className="pp-serif truncate text-[26px] leading-none text-ink">All inboxes</h1>
+					<div className="flex items-center gap-1.5 shrink-0">
 						<Tooltip content={isFetching ? "Refreshing..." : "Refresh"} side="bottom" asChild>
 							<Button
 								variant="ghost"
@@ -153,6 +156,7 @@ export default function UnifiedInboxRoute() {
 								aria-label="Refresh"
 							/>
 						</Tooltip>
+						<ComposeButton onClick={() => startCompose()} />
 					</div>
 				</div>
 
@@ -171,7 +175,7 @@ export default function UnifiedInboxRoute() {
 					</div>
 				)}
 
-				<div className="flex-1 overflow-y-auto">
+				<div className="@container flex-1 overflow-y-auto max-md:pb-24">
 					{emails.length > 0 ? (
 						emails.map((email) => (
 							<EmailListRow
@@ -179,11 +183,11 @@ export default function UnifiedInboxRoute() {
 								email={email}
 								mailboxLabel={email.mailbox_email}
 								isSelected={selectedEmailId === email.id && selectedMailboxId === email.mailbox_id}
-								compact={isPanelOpen}
 								onOpen={() => handleRowClick(email)}
 								onToggleStar={() => toggleStar(email)}
 								onToggleRead={() => toggleRead(email)}
 								onDelete={() => handleDelete(email)}
+								onArchive={() => handleArchive(email)}
 							/>
 						))
 					) : data && data.mailboxCount === 0 ? (
@@ -198,10 +202,10 @@ export default function UnifiedInboxRoute() {
 						</div>
 					) : data ? (
 						<div className="px-6 py-12 text-center text-sm text-ink-3">No mail in any inbox.</div>
+					) : !isError ? (
+						<EmailListSkeleton />
 					) : null}
-				</div>
-
-				<div className="flex justify-center gap-2 py-3 border-t border-line shrink-0">
+				<div className="flex justify-center gap-2 py-2.5 border-t  border-line shrink-0">
 					<Button
 						variant="ghost"
 						size="sm"
@@ -218,6 +222,7 @@ export default function UnifiedInboxRoute() {
 					>
 						Older
 					</Button>
+				</div>
 				</div>
 			</MailboxSplitView>
 		</Shell>

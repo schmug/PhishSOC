@@ -14,7 +14,9 @@ import { EnvelopeIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type MouseEvent, useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router";
+import SenderAvatar from "~/components/SenderAvatar";
 import Shell from "~/components/phishsoc/Shell";
+import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { useAutoProvisionMailboxes } from "~/hooks/useAutoProvisionMailboxes";
 import { useFeedback } from "~/lib/feedback";
 import api from "~/services/api";
@@ -165,10 +167,10 @@ export default function MailboxesRoute() {
 
 	return (
 		<Shell>
-			<div className="mx-auto max-w-2xl px-4 py-8 md:px-6 md:py-16">
-				<div className="mb-8">
-					<div className="flex items-center justify-between">
-						<h1 className="pp-serif text-[40px] leading-none text-ink">Mailboxes</h1>
+			<div className="pp-page !max-w-[880px]">
+				<div className="mb-6">
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<h1 className="pp-title">Mailboxes</h1>
 						<div className="flex items-center gap-2">
 							{unscopedCount > 0 && (
 								<Button
@@ -209,39 +211,35 @@ export default function MailboxesRoute() {
 									<RouterLink
 										key={account.id}
 										to={`/mailbox/${account.id}`}
-										className={`group flex items-center gap-4 px-5 py-4 no-underline transition-colors hover:bg-paper-2 ${
+										className={`group flex items-center gap-3 md:gap-4 px-4 py-3.5 md:px-5 no-underline transition-colors hover:bg-paper-2 ${
 											idx > 0 ? "border-t border-line" : ""
 										}`}
 									>
-										<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper-3 text-sm font-bold text-ink">
-											{account.name.charAt(0).toUpperCase()}
-										</div>
+										<SenderAvatar sender={account.email} />
 										<div className="min-w-0 flex-1">
 											<div className="text-sm font-medium text-ink truncate">
 												{account.name}
 											</div>
-											<div className="text-sm text-ink-3">
+											<div className="text-sm text-ink-3 truncate">
 												{account.email}
 											</div>
+											{mailboxAclStatusMap.get(account.id) === "unscoped" && (
+												<div className="mt-1.5 flex items-center gap-1">
+													<VerdictPill tone="suspect">Unscoped</VerdictPill>
+													<Button
+														variant="ghost"
+														size="sm"
+														loading={
+															lockDownMailbox.isPending &&
+															lockDownMailbox.variables === account.id
+														}
+														onClick={(e) => handleLockDown(account.id, e)}
+													>
+														Lock down
+													</Button>
+												</div>
+											)}
 										</div>
-										{mailboxAclStatusMap.get(account.id) === "unscoped" && (
-											<>
-												<span className="shrink-0 inline-flex items-center rounded px-1.5 py-0.5 text-[10.5px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-													Unscoped
-												</span>
-												<Button
-													variant="ghost"
-													size="sm"
-													loading={
-														lockDownMailbox.isPending &&
-														lockDownMailbox.variables === account.id
-													}
-													onClick={(e) => handleLockDown(account.id, e)}
-												>
-													Lock down
-												</Button>
-											</>
-										)}
 										{!isConfigured && (
 											<Button
 												variant="ghost"
@@ -267,7 +265,7 @@ export default function MailboxesRoute() {
 
 						{sidecarAccounts.length > 0 && (
 							<div className={plainAccounts.length > 0 ? "mt-6" : undefined}>
-								<div className="text-xs font-medium uppercase tracking-[0.06em] text-ink-3 mb-2 px-1">
+								<div className="text-[13px] font-medium text-ink-2 mb-2 px-1">
 									Sidecar mailboxes
 								</div>
 								<div className="pp-card overflow-hidden">
@@ -278,24 +276,22 @@ export default function MailboxesRoute() {
 											<RouterLink
 												key={account.id}
 												to={`/mailbox/${account.id}/settings`}
-												className={`group flex items-center gap-4 px-5 py-4 no-underline transition-colors hover:bg-paper-2 ${
+												className={`group flex items-center gap-3 md:gap-4 px-4 py-3.5 md:px-5 no-underline transition-colors hover:bg-paper-2 ${
 													idx > 0 ? "border-t border-line" : ""
 												}`}
 											>
-												<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper-3 text-sm font-bold text-ink">
-													{account.name.charAt(0).toUpperCase()}
-												</div>
+												<SenderAvatar sender={account.email} />
 												<div className="min-w-0 flex-1">
 													<div className="text-sm font-medium text-ink truncate">
 														{account.name}
 													</div>
-													<div className="text-sm text-ink-3">
+													<div className="text-sm text-ink-3 truncate">
 														{account.email}
 													</div>
 												</div>
 												{unhealthy && (
 													<span
-														className="shrink-0 text-amber-600 dark:text-amber-400 text-sm"
+														className="shrink-0 text-suspect text-sm"
 														title={health?.last_error ?? "Sidecar needs attention"}
 														aria-label={`Sidecar unhealthy: ${health?.last_error ?? "needs attention"}`}
 													>

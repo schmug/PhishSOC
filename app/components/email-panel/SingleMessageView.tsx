@@ -5,6 +5,8 @@
 import { useState } from "react";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
+import SenderAvatar from "~/components/SenderAvatar";
+import SenderAddress from "~/components/email-panel/SenderAddress";
 import SafeLinkInspector from "~/components/email-panel/SafeLinkInspector";
 import SecurityVerdictPanel from "~/components/email-panel/SecurityVerdictPanel";
 import { formatDetailDate, rewriteInlineImages } from "~/lib/utils";
@@ -24,30 +26,25 @@ export default function SingleMessageView({
 	const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
 
 	return (
-		<div className="flex flex-col h-full">
-			<div className="px-4 py-4 border-b border-line md:px-6">
-				<div className="flex items-center justify-between gap-3">
-					<div className="flex items-center gap-2.5 min-w-0">
-						<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-3 text-xs font-bold text-ink">
-							{email.sender.charAt(0).toUpperCase()}
-						</div>
-						<div className="min-w-0">
-							<div className="text-sm font-medium text-ink truncate">
-								{email.sender}
-							</div>
-							<div className="text-xs text-ink-3">To: {email.recipient}</div>
-						</div>
+		<div className="flex flex-col pb-6">
+			<div className="flex items-start gap-3 px-4 py-2 md:px-6">
+				<SenderAvatar sender={email.sender} />
+				<div className="min-w-0 flex-1 pt-px">
+					<div className="text-[14px] leading-snug">
+						<SenderAddress address={email.sender} />
 					</div>
-					<span className="text-xs text-ink-3 shrink-0">
-						{formatDetailDate(email.date)}
-					</span>
+					<div className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] text-ink-3">
+						<span className="break-all">To: {email.recipient}</span>
+						<span aria-hidden>·</span>
+						<span>{formatDetailDate(email.date)}</span>
+					</div>
 				</div>
 			</div>
 
 			<SecurityVerdictPanel email={email} />
 
 			{inspectedUrl && mailboxId && (
-				<div className="px-4 py-3 border-b border-line md:px-6">
+				<div className="px-4 pt-3 md:px-6">
 					<SafeLinkInspector
 						href={inspectedUrl}
 						emailId={email.id}
@@ -57,8 +54,9 @@ export default function SingleMessageView({
 				</div>
 			)}
 
-			<div className="flex-1 min-h-0">
+			<div className="px-4 pt-4 md:px-6">
 				<EmailIframe
+					autoSize
 					body={rewriteInlineImages(
 						email.body || "",
 						mailboxId || "",
@@ -74,7 +72,7 @@ export default function SingleMessageView({
 				emailId={email.id}
 				attachments={email.attachments}
 				onPreviewImage={onPreviewImage}
-				className="px-4 py-3 border-t border-line shrink-0 md:px-6"
+				className="px-4 pt-5 shrink-0 md:px-6"
 				showHeading
 			/>
 		</div>

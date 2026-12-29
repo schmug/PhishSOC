@@ -14,10 +14,12 @@ import {
 import { useState } from "react";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
+import SenderAvatar from "~/components/SenderAvatar";
+import SenderAddress from "~/components/email-panel/SenderAddress";
 import SafeLinkInspector from "~/components/email-panel/SafeLinkInspector";
 import SecurityVerdictPanel from "~/components/email-panel/SecurityVerdictPanel";
 import {
-	formatDetailDate,
+	formatListDate,
 	formatShortDate,
 	rewriteInlineImages,
 	stripHtml,
@@ -49,14 +51,11 @@ function Avatar({
 	isSelf: boolean;
 	sender: string;
 }) {
+	if (!isDraft && !isSelf) return <SenderAvatar sender={sender} size="sm" />;
 	return (
 		<div
-			className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-				isDraft
-					? "bg-paper-3 text-ink-3"
-					: isSelf
-						? "bg-accent text-paper"
-						: "bg-paper-3 text-ink"
+			className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${
+				isDraft ? "bg-paper-3 text-ink-3" : "bg-accent-fill text-white"
 			}`}
 		>
 			{isDraft ? "D" : sender.charAt(0).toUpperCase()}
@@ -81,7 +80,7 @@ export default function ThreadMessage({
 }: ThreadMessageProps) {
 	const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
 	const isSelf = email.sender === mailboxEmail;
-	const containerClassName = `${!isLast ? "border-b border-line" : ""} ${isDraft ? "border-l-2 border-l-suspect bg-suspect/[0.02]" : ""}`;
+	const containerClassName = `${!isLast ? "border-b border-line" : ""} ${isDraft ? "border-l-2 border-l-accent bg-accent-tint/30" : ""}`;
 	const senderLabel = isDraft ? "Draft reply" : isSelf ? "You" : email.sender;
 	const contentId = `thread-message-content-${email.id}`;
 
@@ -91,22 +90,22 @@ export default function ThreadMessage({
 				<button
 					type="button"
 					onClick={onToggleExpand}
-					className="w-full flex items-center gap-3 px-4 py-3 hover:bg-paper-2 rounded-lg text-left"
+					className="w-full flex items-center gap-3 px-4 py-3 hover:bg-paper-2 text-left md:px-6"
 					aria-expanded={isExpanded}
 					aria-controls={contentId}
 				>
 					<Avatar isDraft={isDraft} isSelf={isSelf} sender={email.sender} />
 					<div className="flex-1 min-w-0">
-						<div className="flex items-center justify-between">
+						<div className="flex items-center justify-between gap-3">
 							<span className="text-sm font-medium text-ink truncate">
 								{senderLabel}
 							</span>
 							<span className="text-xs text-ink-3 shrink-0">
-								{formatDetailDate(email.date)}
+								{formatListDate(email.date)}
 							</span>
 						</div>
-						<p className="text-xs text-ink-3 truncate">
-							{stripHtml(email.body || "").slice(0, 80)}
+						<p className="text-[13px] text-ink-3 truncate">
+							{stripHtml(email.body || "").slice(0, 140)}
 						</p>
 					</div>
 					<CaretDownIcon size={14} className="text-ink-3 shrink-0" />
@@ -118,8 +117,8 @@ export default function ThreadMessage({
 	return (
 		<div className={`group/thread-msg ${containerClassName}`}>
 			<div className="px-4 py-4 md:px-6">
-				<div className="flex items-center justify-between gap-3 mb-3">
-					<div className="flex items-center gap-2.5 min-w-0">
+				<div className="flex items-start justify-between gap-2 mb-3">
+					<div className="flex items-start gap-3 min-w-0">
 						<button
 							type="button"
 							onClick={onToggleExpand}
@@ -138,12 +137,12 @@ export default function ThreadMessage({
 						</button>
 						<div className="min-w-0">
 							<div className="flex items-center gap-2">
-								<span className="text-sm font-medium text-ink truncate">
-									{senderLabel}
+								<span className="text-[14px] font-medium leading-snug text-ink">
+									{isDraft || isSelf ? senderLabel : <SenderAddress address={email.sender} />}
 								</span>
 								{isDraft && <Badge variant="outline">Draft</Badge>}
 							</div>
-							<div className="text-xs text-ink-3">To: {email.recipient}</div>
+							<div className="mt-0.5 text-[13px] text-ink-3 break-all">To: {email.recipient}</div>
 						</div>
 					</div>
 					<div className="flex items-center gap-1 shrink-0">
@@ -159,14 +158,14 @@ export default function ThreadMessage({
 									icon={<CodeIcon size={14} />}
 									onClick={onViewSource}
 									aria-label="View source"
-									className="transition-opacity !h-6 !w-6"
+									className="max-md:hidden"
 								/>
 							</Tooltip>
 						)}
 						<button
 							type="button"
 							onClick={onToggleExpand}
-							className="ml-1"
+							className="-my-2 -mr-3 flex h-11 w-11 items-center justify-center md:m-0 md:h-7 md:w-7"
 							aria-label="Collapse message"
 							aria-expanded={isExpanded}
 							aria-controls={contentId}
@@ -179,7 +178,7 @@ export default function ThreadMessage({
 					</div>
 				</div>
 
-				<div id={contentId} className="md:ml-[42px]">
+				<div id={contentId} className="md:ml-[44px]">
 					<SecurityVerdictPanel email={email} inset={false} />
 					{inspectedUrl && mailboxId && (
 						<div className="mb-3">
@@ -204,7 +203,7 @@ export default function ThreadMessage({
 				</div>
 
 				{isDraft && (onSendDraft || onEditDraft || onDeleteDraft) && (
-					<div className="flex gap-2 mt-3 md:ml-[42px]">
+					<div className="flex gap-2 mt-3 md:ml-[44px]">
 						{onSendDraft && (
 							<Button
 								variant="primary"
@@ -247,7 +246,7 @@ export default function ThreadMessage({
 					emailId={email.id}
 					attachments={email.attachments}
 					onPreviewImage={onPreviewImage}
-					className="mt-3 md:ml-[42px]"
+					className="mt-3 md:ml-[44px]"
 				/>
 			</div>
 		</div>

@@ -227,9 +227,10 @@ describe("Shell search on org-level routes (no mailboxId)", () => {
 		expect(document.activeElement).toBe(input);
 	});
 
-	it("placeholder copy matches the mailbox-scoped surface", () => {
+	it("shows the search shortcut and says the search covers all mail", () => {
 		renderOrgShell(["/"]);
 		const input = screen.getByRole("searchbox", { name: /search/i });
-		expect(input.getAttribute("placeholder")).toMatch(/⌘K/);
+		expect(input.getAttribute("placeholder")).toBe("Search all mail");
+		expect(screen.getByText(/⌘K|Ctrl K/)).toBeInTheDocument();
 	});
 });

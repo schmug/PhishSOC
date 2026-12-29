@@ -17,8 +17,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Folders } from "shared/folders";
-import EmailListRow, { hasUnread } from "~/components/EmailListRow";
+import { Folders, getFolderDisplayName } from "shared/folders";
+import ComposeButton from "~/components/ComposeButton";
+import EmailListRow, { EmailListSkeleton, hasUnread } from "~/components/EmailListRow";
 import MailboxSplitView from "~/components/MailboxSplitView";
 import { useFeedback } from "~/lib/feedback";
 import {
@@ -29,6 +30,7 @@ import {
 } from "~/queries/emails";
 import { useFolders } from "~/queries/folders";
 import { queryKeys } from "~/queries/keys";
+import { useMoveConversation } from "~/hooks/useMoveConversation";
 import { useUIStore } from "~/hooks/useUIStore";
 import type { Email } from "~/types";
 
@@ -83,28 +85,6 @@ const FOLDER_EMPTY_STATES: Record<
 			"Emails the security pipeline classifies as high-risk appear here. Review and release to inbox if safe.",
 	},
 };
-
-function EmailListSkeleton() {
-	return (
-		<div className="animate-pulse space-y-1 p-2">
-			{Array.from({ length: 8 }).map((_, i) => (
-				<div key={i} className="flex items-center gap-3 px-3 py-3">
-					<div className="w-4 h-4 rounded bg-paper-3" />
-					<div className="w-5 h-5 rounded bg-paper-3" />
-					<div className="flex-1 space-y-2">
-						<div className="flex items-center gap-2">
-							<div className="h-3 w-24 rounded bg-paper-3" />
-							<div className="h-3 w-4 rounded bg-paper-3" />
-							<div className="h-3 flex-1 rounded bg-paper-3" />
-							<div className="h-3 w-12 rounded bg-paper-3" />
-						</div>
-						<div className="h-2.5 w-3/4 rounded bg-paper-3" />
-					</div>
-				</div>
-			))}
-		</div>
-	);
-}
 
 function FolderEmptyState({
 	folder,
@@ -163,6 +143,7 @@ export default function EmailListRoute() {
 	const updateEmail = useUpdateEmail();
 	const markThreadRead = useMarkThreadRead();
 	const deleteEmail = useDeleteEmail();
+	const moveConversation = useMoveConversation();
 	const feedback = useFeedback();
 
 	const params = useMemo(
@@ -189,11 +170,9 @@ export default function EmailListRoute() {
 
 	const folderName = useMemo(() => {
 		const found = folders.find((f) => f.id === folder);
-		if (found) return found.name;
-		return folder ? folder.charAt(0).toUpperCase() + folder.slice(1) : "Inbox";
+		return found?.name ?? (folder ? getFolderDisplayName(folder) : "Inbox");
 	}, [folders, folder]);
 
-	const isPanelOpen = selectedEmailId !== null || isComposing;
 	const showCompose = !!(folder && FOLDER_EMPTY_STATES[folder]?.showCompose);
 
 	// Track folder identity to detect folder changes vs page changes
@@ -254,6 +233,13 @@ export default function EmailListRoute() {
 		}
 	};
 
+	const canArchive = folder !== Folders.ARCHIVE && folder !== Folders.DRAFT;
+	const handleArchive = (email: Email) => {
+		if (!mailboxId || !folder) return;
+		moveConversation({ mailboxId, email, from: folder, to: Folders.ARCHIVE, done: "Archived" });
+		if (selectedEmailId === email.id) closePanel();
+	};
+
 	const handleRefresh = () => {
 		if (mailboxId) {
 			queryClient.invalidateQueries({ queryKey: ["emails", mailboxId] });
@@ -293,28 +279,18 @@ export default function EmailListRoute() {
 			isComposing={isComposing}
 		>
 				{/* Folder header */}
-				<div className="flex items-center justify-between px-4 py-3.5 border-b border-line shrink-0 md:px-5">
-					<h1 className="pp-serif text-ink">
-						{folderName}
-					</h1>
-					<div className="flex items-center gap-1">
+				<div className="flex h-12 md:h-16 items-center justify-between gap-3 px-4 shrink-0 md:px-5 md:border-b md:border-line">
+					<div className="flex min-w-0 items-baseline gap-2.5">
+						<h1 className="pp-serif truncate text-[26px] leading-none text-ink">
+							{folderName}
+						</h1>
 						{totalCount > 0 && (
-							<span className="text-sm text-ink-3 mr-2 hidden sm:inline">
+							<span className="truncate text-[13px] text-ink-3">
 								{totalCount} conversation{totalCount !== 1 ? "s" : ""}
 							</span>
 						)}
-						{showCompose && (
-							<Tooltip content="Compose" side="bottom" asChild>
-								<Button
-									variant="ghost"
-									shape="square"
-									size="sm"
-									icon={<PencilSimpleIcon size={18} />}
-									onClick={() => startCompose()}
-									aria-label="Compose"
-								/>
-							</Tooltip>
-						)}
+					</div>
+					<div className="flex items-center gap-1.5 shrink-0">
 						<Tooltip
 							content={isRefreshing ? "Refreshing..." : "Refresh"}
 							side="bottom"
@@ -335,11 +311,12 @@ export default function EmailListRoute() {
 								aria-label="Refresh"
 							/>
 						</Tooltip>
+						{showCompose && <ComposeButton onClick={() => startCompose()} />}
 					</div>
 				</div>
 
 				{/* Email rows */}
-				<div className="flex-1 overflow-y-auto">
+				<div className={`@container flex-1 overflow-y-auto ${showCompose ? "max-md:pb-24" : ""}`}>
 				{isRefreshing && emails.length === 0 ? (
 					<EmailListSkeleton />
 				) : emails.length > 0 ? (
@@ -349,11 +326,11 @@ export default function EmailListRoute() {
 									key={email.id}
 									email={email}
 									isSelected={selectedEmailId === email.id}
-									compact={isPanelOpen}
 									onOpen={() => handleRowClick(email)}
 									onToggleStar={() => toggleStar(email)}
 									onToggleRead={() => toggleRead(email)}
 									onDelete={() => handleDelete(email.id)}
+									onArchive={canArchive ? () => handleArchive(email) : undefined}
 								/>
 							))}
 						</div>
@@ -363,11 +340,8 @@ export default function EmailListRoute() {
 							onCompose={() => startCompose()}
 						/>
 					)}
-				</div>
-
-				{/* Pagination */}
 				{totalCount > PAGE_SIZE && (
-					<div className="flex justify-center py-3 border-t border-line shrink-0">
+					<div className="flex justify-center bg-paper px-4 py-2.5 border-t border-line md:sticky md:bottom-0">
 						<Pagination
 							page={page}
 							setPage={setPage}
@@ -376,6 +350,7 @@ export default function EmailListRoute() {
 						/>
 					</div>
 				)}
+				</div>
 		</MailboxSplitView>
 	);
 }

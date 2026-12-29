@@ -13,8 +13,8 @@ export default function SendRequestsRoute() {
 	const requests = data?.requests ?? [];
 
 	return (
-		<div className="px-4 md:px-10 py-8 max-w-[900px]">
-			<h1 className="pp-serif text-[32px] leading-none text-ink mb-2">Send requests</h1>
+		<div className="pp-page !max-w-[900px]">
+			<h1 className="pp-title mb-2">Send requests</h1>
 			<p className="text-[13px] text-ink-3 max-w-xl mb-6">
 				Emails an AI client wrote and asked to send from this mailbox. Nothing goes out until you
 				approve it. A request expires after 72 hours.
@@ -36,7 +36,7 @@ export default function SendRequestsRoute() {
 							>
 								<div className="min-w-0 flex-1">
 									<div className="text-[14px] text-ink truncate">{r.subject || "(no subject)"}</div>
-									<div className="text-[12px] text-ink-3 truncate">
+									<div className="text-[13px] text-ink-3 truncate">
 										To {recipientList(r.to).join(", ")} · {new Date(r.createdAt).toLocaleString()}
 									</div>
 								</div>

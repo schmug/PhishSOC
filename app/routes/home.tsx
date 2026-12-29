@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { Link as RouterLink } from "react-router";
 import Shell from "~/components/phishsoc/Shell";
+import { VERDICT_BAR } from "~/components/phishsoc/verdict";
 import { useAutoProvisionMailboxes } from "~/hooks/useAutoProvisionMailboxes";
 import { useDomains } from "~/queries/domains";
 import { useMailboxes } from "~/queries/mailboxes";
@@ -28,7 +29,7 @@ export default function HomeRoute() {
 
 	return (
 		<Shell>
-			<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-6">
+			<div className="pp-page space-y-6">
 				<OrgHeader data={data} mailboxCount={mailboxes.length} />
 
 				{isLoading ? (
@@ -56,13 +57,13 @@ function OrgHeader({
 			: "Org overview";
 	return (
 		<div>
-			<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
+			<div className="pp-eyebrow mb-1">
 				Operations · last 24 hours
 			</div>
-			<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
-				Across the fleet.
+			<h1 className="pp-title mb-2">
+				Across the fleet
 			</h1>
-			<p className="pp-serif text-[24px] leading-tight text-ink-3 max-w-2xl">
+			<p className="text-[15px] leading-snug text-ink-3 max-w-2xl">
 				{summary}
 			</p>
 		</div>
@@ -83,7 +84,7 @@ function OrgError({ onRetry, error }: { onRetry: () => void; error?: unknown }) 
 					<div className="text-[14px] font-medium text-ink mb-1">
 						CF Access not configured
 					</div>
-					<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+					<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 						The Worker is reachable but Cloudflare Access rejected the request.
 						This usually means the Access application isn't assigned to your account
 						or the JWT cookie has expired.
@@ -119,7 +120,7 @@ function OrgError({ onRetry, error }: { onRetry: () => void; error?: unknown }) 
 				<div className="text-[14px] font-medium text-ink mb-1">
 					Couldn't load the org overview
 				</div>
-				<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+				<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 					The overview endpoint didn't respond. Check the worker logs and retry.
 				</p>
 				<button
@@ -158,7 +159,7 @@ function OrgBody({
 
 function EmptyOrg() {
 	return (
-		<div className="pp-card py-10 px-8">
+		<div className="pp-card p-5 md:py-10 md:px-8">
 			<h3 className="text-base font-semibold text-ink mb-1.5">
 				No mailboxes yet — set one up to start triaging mail.
 			</h3>
@@ -168,7 +169,7 @@ function EmptyOrg() {
 					<span className="pp-mono text-[11px] font-semibold text-ink-3 mt-0.5 w-4 shrink-0">1.</span>
 					<div>
 						<div className="text-sm font-medium text-ink">Configure Cloudflare Email Routing</div>
-						<p className="text-[12.5px] text-ink-3 mt-0.5 leading-relaxed">
+						<p className="text-[13px] text-ink-3 mt-0.5 leading-relaxed">
 							Forward your domain's catch-all to this Worker.
 						</p>
 					</div>
@@ -253,7 +254,7 @@ function KpiGrid({ data }: { data: OrgOverview }) {
 		},
 	];
 	return (
-		<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+		<div className="pp-stats md:grid-cols-3">
 			{kpis.map((k) => (
 				<KpiCard key={k.label} kpi={k} />
 			))}
@@ -264,10 +265,10 @@ function KpiGrid({ data }: { data: OrgOverview }) {
 function KpiCard({ kpi }: { kpi: Kpi }) {
 	const body = (
 		<>
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+			<div className="text-[13px] text-ink-3 mb-1.5">
 				{kpi.label}
 			</div>
-			<div className="pp-serif text-[36px] leading-none text-ink">
+			<div className="pp-serif text-[32px] md:text-[36px] leading-none text-ink">
 				{kpi.value}
 			</div>
 		</>
@@ -276,13 +277,13 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
 		return (
 			<RouterLink
 				to={kpi.to}
-				className="pp-card p-4 block hover:bg-paper-2 transition-colors"
+				className="block !bg-raised hover:!bg-paper-2 transition-colors"
 			>
 				{body}
 			</RouterLink>
 		);
 	}
-	return <div className="pp-card p-4">{body}</div>;
+	return <div>{body}</div>;
 }
 
 const VERDICT_LABEL: Record<keyof OrgVerdictMix, string> = {
@@ -311,7 +312,7 @@ function VerdictMixCard({
 	return (
 		<div className="pp-card p-5 lg:col-span-2 flex flex-col gap-3">
 			<div className="flex items-baseline justify-between gap-3">
-				<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 flex items-center gap-1.5">
+				<div className="text-[13px] font-medium text-ink-2 flex items-center gap-1.5">
 					<ShieldCheckIcon size={12} />
 					Verdict mix
 				</div>
@@ -341,7 +342,7 @@ function VerdictMixCard({
 							aria-controls="verdict-tab-panel"
 							tabIndex={window === w ? 0 : -1}
 							onClick={() => setWindow(w)}
-							className={`px-2 py-0.5 rounded text-[11px] tabular-nums transition-colors ${
+							className={`px-3 h-9 md:h-7 rounded text-[13px] tabular-nums transition-colors ${
 								window === w
 									? "bg-paper text-ink shadow-sm"
 									: "text-ink-3 hover:text-ink"
@@ -351,7 +352,7 @@ function VerdictMixCard({
 						</button>
 					))}
 				</div>
-				<div className="text-[12px] text-ink-3">{total} classified</div>
+				<div className="text-[13px] text-ink-3">{total} classified</div>
 			</div>
 			<div
 				id="verdict-tab-panel"
@@ -359,7 +360,7 @@ function VerdictMixCard({
 				aria-labelledby={`verdict-tab-${window}`}
 			>
 				{total === 0 ? (
-					<p className="text-[12.5px] text-ink-3">
+					<p className="text-[13px] text-ink-3">
 						No classified mail in the window.
 					</p>
 				) : (
@@ -371,14 +372,14 @@ function VerdictMixCard({
 									<div className="text-[12px] text-ink-2 w-24 shrink-0">
 										{e.label}
 									</div>
-									<div className="flex-1 h-1.5 rounded-full bg-paper-3 overflow-hidden">
+									<div className="flex-1 h-2 rounded-full bg-paper-3 overflow-hidden">
 										<div
-											className="h-full bg-accent"
+											className={`h-full rounded-full ${VERDICT_BAR[e.key]}`}
 											style={{ width: `${pct}%` }}
 											aria-hidden
 										/>
 									</div>
-									<div className="pp-mono text-[11px] text-ink-3 tabular-nums w-10 text-right">
+									<div className="pp-mono text-[13px] text-ink-3 tabular-nums w-10 text-right">
 										{e.count}
 									</div>
 								</li>
@@ -401,13 +402,13 @@ function TopThreatsCard({
 	threats,
 }: { threats: OrgOverview["topThreats"] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3 flex items-center gap-1.5">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3 flex items-center gap-1.5">
 				<BriefcaseIcon size={12} />
 				Top threats · 24h
 			</div>
 			{threats.length === 0 ? (
-				<p className="text-[12.5px] text-ink-3">No threats actioned yet.</p>
+				<p className="text-[13px] text-ink-3">No threats actioned yet.</p>
 			) : (
 				<ul className="space-y-1.5">
 					{threats.map((t) => (
@@ -448,9 +449,9 @@ function TopDomainsCard({ domainsCount }: { domainsCount: number }) {
 	const top = sorted.slice(0, TOP_DOMAINS_LIMIT);
 
 	return (
-		<div className="pp-card p-5">
+		<div className="pp-card p-4 md:p-5">
 			<div className="flex items-baseline justify-between gap-3 mb-3">
-				<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 flex items-center gap-1.5">
+				<div className="text-[13px] font-medium text-ink-2 flex items-center gap-1.5">
 					<BuildingsIcon size={12} />
 					Top domains · 24h
 				</div>
@@ -473,7 +474,7 @@ function TopDomainsCard({ domainsCount }: { domainsCount: number }) {
 						>
 							{d.domain}
 						</RouterLink>
-						<span className="pp-mono text-[12px] text-ink-3 tabular-nums">
+						<span className="pp-mono text-[13px] text-ink-3 tabular-nums">
 							{d.threatsBlocked24h}
 						</span>
 					</li>
@@ -491,7 +492,7 @@ function TopThreatRow({
 		return (
 			<li className="flex items-baseline justify-between gap-3 py-1">
 				<span className="text-[13px] text-ink capitalize">{threat.category}</span>
-				<span className="pp-mono text-[12px] text-ink-3 tabular-nums">
+				<span className="pp-mono text-[13px] text-ink-3 tabular-nums">
 					{threat.count}
 				</span>
 			</li>
@@ -510,7 +511,7 @@ function TopThreatRow({
 						</span>
 						{threat.category}
 					</span>
-					<span className="pp-mono text-[12px] text-ink-3 tabular-nums">
+					<span className="pp-mono text-[13px] text-ink-3 tabular-nums">
 						{threat.count}
 					</span>
 				</summary>

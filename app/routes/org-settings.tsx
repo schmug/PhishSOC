@@ -243,9 +243,9 @@ export default function OrgSettingsRoute() {
 
 	return (
 		<Shell>
-		<div className="max-w-2xl px-4 py-4 md:px-8 md:py-6 h-full overflow-y-auto">
-			<h1 className="pp-serif text-ink mb-2">Organization settings</h1>
-			<p className="text-xs text-ink-3 mb-6 max-w-xl">
+		<div className="max-w-3xl px-4 pt-3 pb-10 md:px-10 md:py-8 h-full overflow-y-auto">
+			<h1 className="pp-title mb-2">Organization settings</h1>
+			<p className="text-[13px] text-ink-3 mb-6 max-w-xl">
 				These defaults apply to every mailbox unless the mailbox sets its own
 				value. Per-mailbox overrides replace the org value for that field
 				whole — security, intel hub, and intel feeds are NOT deep-merged
@@ -254,7 +254,7 @@ export default function OrgSettingsRoute() {
 
 			<div className="space-y-6">
 				{/* Agent System Prompt */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="flex items-center justify-between mb-4">
 						<div className="flex items-center gap-2">
 							<RobotIcon size={16} weight="duotone" className="text-ink-3" />
@@ -276,7 +276,7 @@ export default function OrgSettingsRoute() {
 							</Button>
 						)}
 					</div>
-					<p className="text-xs text-ink-3 mb-3">
+					<p className="text-[13px] text-ink-3 mb-3">
 						Sets the system message every mailbox uses by default. Mailboxes
 						can override per-mailbox.
 					</p>
@@ -290,13 +290,13 @@ export default function OrgSettingsRoute() {
 				</div>
 
 				{/* Behavior */}
-				<div className="pp-card p-5">
-					<div className="text-sm font-medium text-ink mb-4">Behavior</div>
+				<div className="pp-card p-4 md:p-5">
+					<div className="text-[15px] font-semibold text-ink mb-4">Behavior</div>
 
 					<label className="flex items-start justify-between gap-3 mb-5">
 						<span className="flex flex-col">
 							<span className="text-sm text-ink">Auto-draft replies</span>
-							<span className="text-xs text-ink-3 mt-1 max-w-md">
+							<span className="text-[13px] text-ink-3 mt-1 max-w-md">
 								Default for every mailbox. Mailboxes can override.
 							</span>
 						</span>
@@ -317,7 +317,7 @@ export default function OrgSettingsRoute() {
 							id="org-agent-model-select"
 							value={modelChoice}
 							onChange={(e) => setModelChoice(e.target.value)}
-							className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+							className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 						>
 							{availableModels.map((m) => (
 								<option key={m} value={m}>{m}</option>
@@ -330,10 +330,10 @@ export default function OrgSettingsRoute() {
 								placeholder="@cf/your/model"
 								value={customModel}
 								onChange={(e) => setCustomModel(e.target.value)}
-								className="mt-2 w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
+								className="mt-2 w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
 							/>
 						)}
-						<p className="text-xs text-ink-3 mt-2">
+						<p className="text-[13px] text-ink-3 mt-2">
 							Used for chat and auto-draft across every mailbox. Custom values
 							must start with <code className="pp-mono">@cf/</code>.
 						</p>
@@ -341,11 +341,11 @@ export default function OrgSettingsRoute() {
 				</div>
 
 				{/* Security model overrides — org-only (audit Q7) */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="text-sm font-medium text-ink mb-3">
 						Security model overrides
 					</div>
-					<p className="text-xs text-ink-3 mb-4 max-w-xl">
+					<p className="text-[13px] text-ink-3 mb-4 max-w-xl">
 						These models drive security-critical paths (prompt-injection
 						detection, draft verification, email classification). Per-mailbox
 						overrides are intentionally not supported — choosing a weaker
@@ -364,7 +364,7 @@ export default function OrgSettingsRoute() {
 								placeholder={DEFAULT_INJECTION_SCANNER_MODEL}
 								value={injectionScannerModel}
 								onChange={(e) => setInjectionScannerModel(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 							/>
 						</div>
 						<div>
@@ -377,7 +377,7 @@ export default function OrgSettingsRoute() {
 								placeholder={DEFAULT_DRAFT_VERIFIER_MODEL}
 								value={draftVerifierModel}
 								onChange={(e) => setDraftVerifierModel(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 							/>
 						</div>
 						<div>
@@ -388,7 +388,7 @@ export default function OrgSettingsRoute() {
 								id="org-classifier-model"
 								value={classifierModel}
 								onChange={(e) => setClassifierModel(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 							>
 								<option value="">Default ({DEFAULT_CLASSIFIER_MODEL})</option>
 								{CLASSIFIER_MODELS.map((m) => (
@@ -400,11 +400,11 @@ export default function OrgSettingsRoute() {
 				</div>
 
 				{/* Inline gateway ARC sealer identity */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="text-sm font-medium text-ink mb-3">
 						Inline gateway ARC sealer
 					</div>
-					<p className="text-xs text-ink-3 mb-4 max-w-xl">
+					<p className="text-[13px] text-ink-3 mb-4 max-w-xl">
 						Publish the matching public key at{" "}
 						<code className="pp-mono">&lt;selector&gt;._domainkey.&lt;sealer domain&gt;</code>{" "}
 						and set the <code className="pp-mono">ARC_SEAL_PRIVATE_KEY</code> secret —
@@ -421,7 +421,7 @@ export default function OrgSettingsRoute() {
 								placeholder="gw.example.com"
 								value={arcSealerDomain}
 								onChange={(e) => setArcSealerDomain(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 							/>
 						</div>
 						<div>
@@ -434,7 +434,7 @@ export default function OrgSettingsRoute() {
 								placeholder="arc1"
 								value={arcSelector}
 								onChange={(e) => setArcSelector(e.target.value)}
-								className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
+								className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent pp-mono"
 							/>
 						</div>
 					</div>
@@ -444,7 +444,7 @@ export default function OrgSettingsRoute() {
 				<SecuritySettingsPanel value={security} onChange={setSecurity} />
 
 				{/* Sender blocklist — owned by /api/v1/org/blocklist, not this form. */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<BlockedSendersPanel tier="org" />
 				</div>
 

@@ -157,7 +157,7 @@ export function HubSettingsPanel({
 						Base URL of your MISP-compatible instance.
 					</p>
 					{errors?.url ? (
-						<p id="hub-url-error" className="text-xs text-red-500 mt-1">
+						<p id="hub-url-error" className="text-xs text-danger mt-1">
 							{errors.url}
 						</p>
 					) : null}
@@ -179,7 +179,7 @@ export function HubSettingsPanel({
 						contributions back to your org.
 					</p>
 					{errors?.org_uuid ? (
-						<p id="hub-org-error" className="text-xs text-red-500 mt-1">
+						<p id="hub-org-error" className="text-xs text-danger mt-1">
 							{errors.org_uuid}
 						</p>
 					) : null}
@@ -206,7 +206,7 @@ export function HubSettingsPanel({
 						time, so rotating the key never requires editing mailbox JSON.
 					</p>
 					{errors?.api_key_secret_name ? (
-						<p id="hub-secret-error" className="text-xs text-red-500 mt-1">
+						<p id="hub-secret-error" className="text-xs text-danger mt-1">
 							{errors.api_key_secret_name}
 						</p>
 					) : null}
@@ -236,7 +236,7 @@ export function HubSettingsPanel({
 					{errors?.default_sharing_group_uuid ? (
 						<p
 							id="hub-sharing-error"
-							className="text-xs text-red-500 mt-1"
+							className="text-xs text-danger mt-1"
 						>
 							{errors.default_sharing_group_uuid}
 						</p>

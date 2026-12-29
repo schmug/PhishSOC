@@ -7,6 +7,13 @@
  */
 
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { formatListDate } from "shared/dates";
+import { getFolderDisplayName } from "shared/folders";
+import SenderAvatar from "~/components/SenderAvatar";
+import VerdictPill from "~/components/phishsoc/VerdictPill";
+import { verdictActionToPill } from "~/components/phishsoc/verdict";
+import { getSnippetText } from "~/lib/utils";
+import { type Email, parseVerdict } from "~/types";
 
 // ⚡ Bolt: Cache regex parsing for highlightTerms to prevent expensive recompilation
 // inside the map() rendering loops for search results.
@@ -100,6 +107,74 @@ export function SearchEmptyState({ query }: { query: string }) {
 					</code>
 				</p>
 			)}
+		</div>
+	);
+}
+
+/** One search hit. Same shape as a mail-list row, with the matches marked. */
+export function SearchRow({
+	email,
+	query,
+	folderName,
+	mailboxLabel,
+	isSelected = false,
+	onOpen,
+}: {
+	email: Email;
+	query: string;
+	folderName?: string | null;
+	mailboxLabel?: string;
+	isSelected?: boolean;
+	onOpen: () => void;
+}) {
+	const snippet = getSnippetText(email.snippet, 120);
+	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action);
+	const [name, domain] = email.sender.split("@");
+	return (
+		<div
+			role="button"
+			tabIndex={0}
+			onClick={onOpen}
+			onKeyDown={(e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					onOpen();
+				}
+			}}
+			className={`relative flex w-full cursor-pointer items-start gap-3 border-b border-line px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 md:px-5 ${
+				isSelected ? "bg-paper-3" : email.read ? "hover:bg-paper-2" : "bg-raised hover:bg-paper-2"
+			}`}
+		>
+			{!email.read && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" />}
+			<SenderAvatar sender={email.sender} flagged={flagged?.tone} />
+			<div className="min-w-0 flex-1 text-[14px] leading-[1.4]">
+				<div className="flex items-baseline gap-1.5">
+					<span
+						className={`max-w-[70%] shrink-0 truncate text-[15px] text-ink ${email.read ? "" : "font-semibold"}`}
+					>
+						{highlightTerms(name, query)}
+					</span>
+					{domain && <span className="min-w-0 truncate text-[13px] text-ink-3">@{domain}</span>}
+					<span className="ml-auto shrink-0 pl-2 text-[12px] text-ink-3 tabular-nums">
+						{formatListDate(email.date)}
+					</span>
+				</div>
+				<div className={`truncate ${email.read ? "text-ink-2" : "font-medium text-ink"}`}>
+					{highlightTerms(email.subject, query)}
+				</div>
+				{snippet && <div className="truncate text-ink-3">{highlightTerms(snippet, query)}</div>}
+				{(flagged || folderName || mailboxLabel) && (
+					<div className="mt-1.5 flex min-w-0 items-center gap-2 text-[12px] text-ink-3">
+						{flagged && <VerdictPill tone={flagged.tone}>{flagged.label}</VerdictPill>}
+						{folderName && (
+							<span className="shrink-0 rounded-full border border-line px-2 py-px">
+								{getFolderDisplayName(folderName.toLowerCase())}
+							</span>
+						)}
+						{mailboxLabel && <span className="truncate">{mailboxLabel}</span>}
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }

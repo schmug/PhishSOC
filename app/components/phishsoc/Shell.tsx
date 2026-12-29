@@ -8,7 +8,6 @@ import {
 	GearSixIcon,
 	GlobeIcon,
 	GraphIcon,
-	ListIcon,
 	MagnifyingGlassIcon,
 	MoonIcon,
 	SparkleIcon,
@@ -39,11 +38,13 @@ import { useFolders } from "~/queries/folders";
 import { useMailbox, useMailboxes } from "~/queries/mailboxes";
 import { useForgetOtherPersonsPush, useKeepPushAlive } from "~/lib/push";
 import { useMe } from "~/queries/me";
-import { SYSTEM_FOLDER_IDS, getFolderDisplayName } from "shared/folders";
+import { Folders, SYSTEM_FOLDER_IDS, getFolderDisplayName } from "shared/folders";
 import type { DomainMailboxRef, Folder, Mailbox } from "~/types";
 import AccountMenu from "./AccountMenu";
 import AgentPanelSlot from "./AgentPanelSlot";
+import BottomNav from "./BottomNav";
 import Breadcrumb from "./Breadcrumb";
+import { FolderIcon } from "./folder-icon";
 import Logo from "./Logo";
 import MailboxSwitcher from "./MailboxSwitcher";
 import NotificationsBell from "./NotificationsBell";
@@ -97,9 +98,9 @@ function NavItem({ to, icon, label, count, end }: NavItemProps) {
 			to={to}
 			end={end}
 			className={({ isActive }) =>
-				`relative flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[13px] transition-colors ${
+				`relative flex items-center gap-3 md:gap-2.5 px-3 h-11 md:h-8 rounded-md text-[15px] md:text-[13px] transition-colors ${
 					isActive
-						? "bg-paper-3 text-ink"
+						? "bg-paper-3 text-ink font-medium"
 						: "text-ink-2 hover:bg-paper-2 hover:text-ink"
 				}`
 			}
@@ -127,7 +128,7 @@ function NavItem({ to, icon, label, count, end }: NavItemProps) {
 
 function SectionLabel({ children }: { children: ReactNode }) {
 	return (
-		<div className="px-3 pt-4 pb-1.5 text-[10.5px] uppercase tracking-[0.08em] text-ink-3">
+		<div className="px-3 pt-4 pb-1.5 text-[12px] font-medium text-ink-3">
 			{children}
 		</div>
 	);
@@ -255,7 +256,7 @@ function FolderNav({ mailboxId, folders, base }: FolderNavProps) {
 			<button
 				type="button"
 				onClick={toggleCollapsed}
-				className="w-full flex items-center gap-1 px-3 pt-4 pb-1.5 text-[10.5px] uppercase tracking-[0.08em] text-ink-3 hover:text-ink-2 transition-colors"
+				className="w-full flex items-center gap-1 px-3 pt-4 pb-1.5 text-[12px] font-medium text-ink-3 hover:text-ink-2 transition-colors"
 				aria-expanded={!prefs.collapsed}
 				aria-controls={contentId}
 			>
@@ -313,9 +314,9 @@ function FolderNavItem({
 			<NavLink
 				to={`${base}/emails/${folder.id}`}
 				className={({ isActive }) =>
-					`flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[13px] transition-colors ${
+					`flex-1 flex items-center gap-3 md:gap-2.5 px-3 h-11 md:h-8 rounded-md text-[15px] md:text-[13px] transition-colors ${
 						isActive
-							? "bg-paper-3 text-ink"
+							? "bg-paper-3 text-ink font-medium"
 							: "text-ink-2 hover:bg-paper-2 hover:text-ink"
 					}`
 				}
@@ -329,13 +330,15 @@ function FolderNavItem({
 							/>
 						)}
 						<span className="shrink-0 text-current">
-							<TrayIcon size={16} />
+							<FolderIcon folderId={folder.id} />
 						</span>
 						<span className="flex-1 truncate">
 							{getFolderDisplayName(folder.id)}
 						</span>
 						{folder.unreadCount > 0 && (
-							<span className="pp-mono text-[11px] text-ink-3 tabular-nums">
+							<span
+								className={`text-[12px] font-medium text-ink-2 tabular-nums md:group-hover:opacity-0 ${isFavorite ? "mr-7 md:mr-5" : "max-md:mr-9"}`}
+							>
 								{folder.unreadCount}
 							</span>
 						)}
@@ -351,10 +354,10 @@ function FolderNavItem({
 						? `Unpin ${getFolderDisplayName(folder.id)}`
 						: `Pin ${getFolderDisplayName(folder.id)}`
 				}
-				className={`absolute right-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors ${
+				className={`absolute right-0 md:right-1.5 flex h-11 w-11 md:h-6 md:w-6 shrink-0 items-center justify-center rounded transition-colors ${
 					isFavorite
 						? "text-accent opacity-100"
-						: "text-ink-4 opacity-0 group-hover:opacity-100 hover:text-ink-2"
+						: "text-ink-4 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 hover:text-ink-2"
 				}`}
 			>
 				<StarIcon size={12} weight={isFavorite ? "fill" : "regular"} />
@@ -536,7 +539,7 @@ function NavContents({
 					aria-live="polite"
 					aria-label={`Pipeline status: ${pipelineState.label}`}
 					onClick={onPipelineClick}
-					className="mx-3 mb-3 flex items-center gap-2 rounded-md border border-line bg-paper px-2.5 py-1.5 text-left hover:border-line-strong transition-colors"
+					className="mx-3 mb-3 flex items-center gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-left hover:border-line-strong transition-colors"
 				>
 					<span className="relative flex h-2 w-2">
 						{pipelineState.pulse && (
@@ -550,7 +553,7 @@ function NavContents({
 							className={`relative inline-flex h-2 w-2 rounded-full ${PIPELINE_DOT_BG[pipelineState.tone]}`}
 						/>
 					</span>
-					<span className="text-[11px] text-ink-2">{pipelineState.label}</span>
+					<span className="text-[12px] text-ink-2">{pipelineState.label}</span>
 				</button>
 			)}
 
@@ -565,12 +568,12 @@ function NavContents({
 				<button
 					type="button"
 					onClick={onToggleTheme}
-					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-paper-3 hover:text-ink transition-colors"
+					className="flex h-11 w-11 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-paper-3 hover:text-ink transition-colors"
 					aria-label={
 						theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
 					}
 				>
-					{theme === "dark" ? <SunIcon size={14} /> : <MoonIcon size={14} />}
+					{theme === "dark" ? <SunIcon size={16} /> : <MoonIcon size={16} />}
 				</button>
 			</div>
 		</>
@@ -634,8 +637,21 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 	const activeDomain = rawDomain ? decodeURIComponent(rawDomain) : undefined;
 	const { data: domainStats } = useDomainStats(activeDomain);
 
+	// Reading or writing mail takes the whole phone screen: the pane has its own
+	// top bar, so the app's bars step aside. The selection lives in a global
+	// store, so check that this route shows a pane at all.
+	const { selectedEmailId, isComposing } = useUIStore();
+	const isPaneRoute =
+		location.pathname === "/inbox" || /^\/mailbox\/.*\/(emails\/|search$)/.test(location.pathname);
+	const barsHidden =
+		isPaneRoute && (selectedEmailId != null || !!isComposing);
+
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const [searchQuery, setSearchQuery] = useState("");
+	const [searchKeys, setSearchKeys] = useState("Ctrl K");
+	useEffect(() => {
+		if (/Mac|iPhone|iPad/.test(navigator.platform)) setSearchKeys("⌘K");
+	}, []);
 
 	useEffect(() => {
 		// Cmd/Ctrl+K from anywhere focuses the search input. Escape closes the
@@ -703,10 +719,10 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 	);
 
 	return (
-		<div className="flex h-screen overflow-hidden bg-paper text-ink">
+		<div className="flex h-dvh overflow-hidden bg-paper text-ink">
 			{/* Sidebar — 232px on desktop. On `<md` the same contents are surfaced
-			    via the hamburger drawer below. */}
-			<aside className="hidden md:flex w-[232px] shrink-0 flex-col bg-paper-2 border-r border-line">
+			    via the drawer below, opened from the bottom bar. */}
+			<aside className="hidden md:flex w-[232px] shrink-0 flex-col bg-frame border-r border-line">
 				{navContents}
 			</aside>
 
@@ -718,22 +734,22 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 					<div
 						data-testid="mobile-drawer-backdrop"
 						aria-hidden
-						className="md:hidden fixed inset-0 z-40 bg-black/50"
+						className="md:hidden fixed inset-0 z-40 bg-black/55 pp-fade-in"
 						onClick={closeSidebar}
 					/>
 					<aside
 						id="mobile-drawer"
 						role="dialog"
 						aria-label="Primary navigation"
-						className="md:hidden fixed left-0 top-0 bottom-0 z-50 w-[260px] max-w-[85vw] flex flex-col bg-paper-2 border-r border-line shadow-xl"
+						className="md:hidden fixed left-0 top-0 bottom-0 z-50 w-[312px] max-w-[86vw] flex flex-col bg-frame border-r border-line shadow-xl pp-safe-b pp-slide-right"
 					>
 						<button
 							type="button"
 							onClick={closeSidebar}
 							aria-label="Close menu"
-							className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-md text-ink-3 hover:bg-paper-3 hover:text-ink transition-colors"
+							className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-md text-ink-3 hover:bg-paper-3 hover:text-ink transition-colors"
 						>
-							<XIcon size={16} />
+							<XIcon size={18} />
 						</button>
 						{navContents}
 					</aside>
@@ -742,56 +758,55 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 
 			{/* Main column. Topbar pinned, content scrolls. */}
 			<div className="flex-1 flex flex-col min-w-0">
-				<header className="flex items-center gap-3 h-[52px] px-4 md:px-6 border-b border-line bg-paper">
-					<button
-						type="button"
-						onClick={openSidebar}
-						aria-label="Open menu"
-						aria-expanded={isSidebarOpen}
-						aria-controls={isSidebarOpen ? "mobile-drawer" : undefined}
-						className="md:hidden flex h-8 w-8 items-center justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors shrink-0"
-					>
-						<ListIcon size={18} />
-					</button>
+				<header
+					className={`${barsHidden ? "hidden md:flex" : "flex"} items-center gap-2 md:gap-4 h-14 px-3 md:px-6 md:border-b md:border-line bg-paper shrink-0`}
+				>
+					{/* Org → mailbox → section. Phones show the page title instead. */}
+					<div className="hidden lg:block min-w-0 flex-1">
+						<Breadcrumb />
+					</div>
 					<form
 						role="search"
 						onSubmit={handleSearchSubmit}
-						className="flex items-center gap-2 flex-1 max-w-xl"
+						className="flex items-center gap-2 flex-1 lg:flex-none lg:w-[340px] h-11 md:h-9 rounded-full md:rounded-md border border-line bg-raised px-3.5 md:px-3 transition-colors focus-within:border-accent"
 					>
-						<MagnifyingGlassIcon size={14} className="shrink-0 text-ink-3" />
+						<MagnifyingGlassIcon size={16} className="shrink-0 text-ink-3" />
 						<input
 							ref={searchInputRef}
 							type="search"
+							enterKeyHint="search"
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
-							className="flex-1 bg-transparent border-0 outline-none text-[13px] text-ink placeholder:text-ink-4"
-							placeholder="Search emails…  ⌘K"
+							className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-ink placeholder:text-ink-3"
+							placeholder={mailboxId ? "Search this mailbox" : "Search all mail"}
 							aria-label="Search"
 						/>
+						<kbd className="hidden md:block shrink-0 rounded border border-line px-1.5 py-px font-sans text-[11px] text-ink-3">
+							{searchKeys}
+						</kbd>
 					</form>
-					<div className="ml-auto flex items-center gap-1.5 shrink-0">
+					<div className="md:ml-auto lg:ml-0 flex items-center gap-1.5 shrink-0">
 						<NotificationsBell mailboxId={mailboxId} />
 						{/* Mailbox routes pass `rightPanel={<AgentSidebar />}` (the
 						    per-mailbox `EmailAgent`-backed chat). Org-level routes
 						    pass no `rightPanel` and fall back to the org-scope
-						    co-pilot mounted below (#198). Either way the button
-						    opens a working panel — the disabled branch from #186
-						    is gone. */}
+						    co-pilot mounted below (#198). Phones open the same panel
+						    from the bottom bar. */}
 						<button
 							type="button"
 							onClick={() => toggleAgentPanel()}
 							aria-expanded={isAgentPanelOpen}
 							aria-controls="agent-panel"
-							className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+							className={`hidden md:flex items-center gap-1.5 rounded-md border px-3 h-9 text-[13px] font-medium transition-colors ${
 								isAgentPanelOpen
-									? "bg-accent text-paper border-accent hover:bg-[color-mix(in_oklch,var(--accent)_85%,black)]"
-									: "bg-accent-tint text-accent border-[color-mix(in_oklch,var(--accent)_25%,transparent)] hover:bg-[color-mix(in_oklch,var(--accent-tint)_70%,var(--paper))]"
+									? "bg-accent-fill text-white border-transparent"
+									: "border-line bg-raised text-ink hover:border-line-strong hover:bg-paper-2"
 							}`}
 						>
 							<SparkleIcon
-								size={13}
+								size={14}
 								weight="fill"
-								className={isAgentPanelOpen ? "text-paper" : "text-accent"}
+								className={isAgentPanelOpen ? "" : "text-accent"}
 							/>
 							Ask co-pilot
 						</button>
@@ -804,9 +819,6 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 				    positioning and doesn't push the main column. */}
 				<div className="flex-1 flex min-h-0 overflow-hidden">
 					<main className="flex-1 min-w-0 overflow-y-auto flex flex-col">
-						{/* Breadcrumb shows org → mailbox → section context.
-						    Hidden at "/" since the org root is implied. */}
-						<Breadcrumb />
 						<div className="flex-1 min-h-0">{children}</div>
 					</main>
 					{rightPanel ? (
@@ -819,6 +831,17 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 						<AgentPanelSlot rightPanel={<OrgAgentPanel />} />
 					) : null}
 				</div>
+
+				{!barsHidden && (
+					<BottomNav
+						mailboxId={mailboxId}
+						unread={folders?.find((f) => f.id === Folders.INBOX)?.unreadCount ?? 0}
+						isMenuOpen={isSidebarOpen}
+						onOpenMenu={openSidebar}
+						isCopilotOpen={isAgentPanelOpen}
+						onOpenCopilot={() => toggleAgentPanel()}
+					/>
+				)}
 			</div>
 		</div>
 	);

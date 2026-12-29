@@ -220,16 +220,16 @@ export default function CaseDetailRoute() {
 
 	if (loading && !data) {
 		return (
-			<div className="px-6 md:px-10 py-8 text-ink-3 text-[13px]">Loading…</div>
+			<div className="pp-page text-ink-3 text-[13px]">Loading…</div>
 		);
 	}
 
 	if (!data) {
 		return (
-			<div className="px-6 md:px-10 py-8">
+			<div className="pp-page">
 				<Link
 					to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/cases`}
-					className="inline-flex items-center gap-1.5 text-[12px] text-ink-3 hover:text-ink"
+					className="inline-flex items-center gap-1.5 max-md:h-9 text-[13px] text-ink-3 hover:text-ink"
 				>
 					<ArrowLeftIcon size={12} /> All cases
 				</Link>
@@ -243,11 +243,11 @@ export default function CaseDetailRoute() {
 	const tone = statusTone(data.status);
 
 	return (
-		<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-5">
+		<div className="pp-page space-y-5">
 			{/* Crumb */}
 			<Link
 				to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/cases`}
-				className="inline-flex items-center gap-1.5 text-[12px] text-ink-3 hover:text-ink"
+				className="inline-flex items-center gap-1.5 max-md:h-9 text-[13px] text-ink-3 hover:text-ink"
 			>
 				<ArrowLeftIcon size={12} /> Cases
 			</Link>
@@ -257,7 +257,7 @@ export default function CaseDetailRoute() {
 			    FinalVerdict.score. When null/undefined (manual API create
 			    without score, or pre-#126 rows) we render a muted "—" in the
 			    same slot rather than fabricating a value. */}
-			<div className="pp-card p-5 flex items-start gap-5">
+			<div className="pp-card p-4 md:p-5 flex flex-wrap items-start gap-4 md:flex-nowrap md:gap-5">
 				<div className="shrink-0 flex flex-col items-center gap-1">
 					{data.score != null ? (
 						<ScoreRing score={data.score} />
@@ -272,7 +272,7 @@ export default function CaseDetailRoute() {
 						</div>
 					)}
 					<span
-						className="text-[11px] text-ink-3 pp-mono"
+						className="text-[13px] text-ink-3 pp-mono"
 						data-testid="case-confidence"
 					>
 						{data.confidence != null
@@ -280,20 +280,20 @@ export default function CaseDetailRoute() {
 							: "— conf."}
 					</span>
 				</div>
-				<div className="flex-1 min-w-0">
-					<div className="flex items-center gap-2 mb-1.5">
+				<div className="min-w-0 flex-1 basis-[180px]">
+					<div className="flex flex-wrap items-center gap-2 mb-1.5">
 						<VerdictPill tone={tone}>{statusLabel(data.status)}</VerdictPill>
-						<span className="pp-mono text-[11px] text-ink-3">
+						<span className="pp-mono text-[13px] text-ink-3">
 							opened {relativeAge(data.created_at)}
 						</span>
 						{data.shared_to_hub === 1 && (
 							<VerdictPill tone="info">shared to hub</VerdictPill>
 						)}
 					</div>
-					<h1 className="pp-serif text-[28px] leading-tight text-ink mb-1.5">
+					<h1 className="pp-serif text-[24px] md:text-[28px] leading-tight text-ink mb-1.5 text-balance">
 						{data.title}
 					</h1>
-					<div className="text-[12px] text-ink-3 pp-mono truncate">
+					<div className="text-[13px] text-ink-3 pp-mono truncate">
 						<BriefcaseIcon
 							size={11}
 							weight="regular"
@@ -302,12 +302,12 @@ export default function CaseDetailRoute() {
 						{data.id}
 					</div>
 				</div>
-				<div className="flex items-center gap-2 shrink-0">
+				<div className="flex items-center gap-2 max-md:w-full md:shrink-0">
 					{data.status !== "closed-fp" && (
 						<button
 							type="button"
 							onClick={() => updateStatus("closed-fp")}
-							className="inline-flex items-center gap-1.5 rounded-md bg-paper border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-paper-2 transition-colors"
+							className="inline-flex h-11 md:h-9 max-md:flex-1 items-center justify-center gap-1.5 rounded-md bg-raised border border-line px-4 text-[14px] md:text-[13px] font-medium text-ink hover:bg-paper-2 transition-colors"
 						>
 							Release
 						</button>
@@ -316,7 +316,7 @@ export default function CaseDetailRoute() {
 						<button
 							type="button"
 							onClick={() => updateStatus("closed-tp")}
-							className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[12px] font-medium transition-colors text-danger border-[color-mix(in_oklch,var(--danger)_25%,transparent)] bg-danger-tint hover:bg-[color-mix(in_oklch,var(--danger-tint)_70%,var(--paper))]"
+							className="inline-flex h-11 md:h-9 max-md:flex-1 items-center justify-center gap-1.5 rounded-md border px-4 text-[14px] md:text-[13px] font-medium transition-colors text-danger border-[color-mix(in_oklch,var(--danger)_25%,transparent)] bg-danger-tint hover:bg-[color-mix(in_oklch,var(--danger-tint)_70%,var(--paper))]"
 						>
 							<ShieldWarningIcon size={13} weight="fill" /> Confirm threat
 						</button>
@@ -327,8 +327,8 @@ export default function CaseDetailRoute() {
 			<div className="grid gap-5 grid-cols-1 lg:grid-cols-[1.4fr_1fr]">
 				{/* Left column: emails + notes */}
 				<div className="space-y-5">
-					<div className="pp-card p-5">
-						<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-3">
+					<div className="pp-card p-4 md:p-5">
+						<div className="text-[13px] font-medium text-ink-2 mb-3">
 							Linked emails
 						</div>
 						{data.emails.length === 0 ? (
@@ -338,7 +338,7 @@ export default function CaseDetailRoute() {
 								{data.emails.map((e) => (
 									<li key={e.email_id}>
 										<Link
-											to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/emails/inbox?selected=${encodeURIComponent(e.email_id)}`}
+											to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/emails/inbox?email=${encodeURIComponent(e.email_id)}`}
 											className="block rounded-md border border-line bg-paper-2 px-3 py-2 text-[12.5px] hover:border-line-strong transition-colors"
 										>
 											<span className="pp-mono text-ink-2">{e.email_id}</span>
@@ -350,8 +350,8 @@ export default function CaseDetailRoute() {
 					</div>
 
 					{data.notes && (
-						<div className="pp-card p-5">
-							<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+						<div className="pp-card p-4 md:p-5">
+							<div className="text-[13px] font-medium text-ink-2 mb-2">
 								Notes
 							</div>
 							<div className="text-[13px] text-ink-2 whitespace-pre-wrap leading-relaxed">
@@ -376,12 +376,12 @@ export default function CaseDetailRoute() {
 
 				{/* Right column: observables / IOCs + status controls */}
 				<div className="space-y-5">
-					<div className="pp-card p-5">
+					<div className="pp-card p-4 md:p-5">
 						<div className="flex items-center justify-between mb-3">
-							<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3">
+							<div className="text-[13px] font-medium text-ink-2">
 								Indicators of compromise
 							</div>
-							<span className="pp-mono text-[11px] text-ink-3">
+							<span className="pp-mono text-[13px] text-ink-3">
 								{data.observables.length}
 							</span>
 						</div>
@@ -399,7 +399,7 @@ export default function CaseDetailRoute() {
 										<VerdictPill tone={OBSERVABLE_TONE[o.kind] ?? "muted"}>
 											{o.kind}
 										</VerdictPill>
-										<span className="pp-mono text-[12px] text-ink truncate flex-1 min-w-0">
+										<span className="pp-mono text-[12px] text-ink break-all flex-1 min-w-0">
 											{o.value}
 										</span>
 									</li>
@@ -409,17 +409,17 @@ export default function CaseDetailRoute() {
 					</div>
 
 					<div className="pp-card p-5 space-y-2.5">
-						<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3">
+						<div className="text-[13px] font-medium text-ink-2">
 							Resolution
 						</div>
 						<button
 							type="button"
 							onClick={() => updateStatus("open")}
 							disabled={data.status === "open"}
-							className="w-full text-left rounded-md border border-line px-3 py-2 text-[12.5px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+							className="w-full text-left rounded-md border border-line px-3 py-2.5 text-[14px] md:text-[13px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 						>
 							<span className="text-ink">Reopen</span>
-							<span className="block text-[11px] text-ink-3">
+							<span className="block text-[12px] text-ink-3">
 								Mark this case as open for further triage.
 							</span>
 						</button>
@@ -427,10 +427,10 @@ export default function CaseDetailRoute() {
 							type="button"
 							onClick={() => updateStatus("closed-dup")}
 							disabled={data.status === "closed-dup"}
-							className="w-full text-left rounded-md border border-line px-3 py-2 text-[12.5px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+							className="w-full text-left rounded-md border border-line px-3 py-2.5 text-[14px] md:text-[13px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 						>
 							<span className="text-ink">Mark duplicate</span>
-							<span className="block text-[11px] text-ink-3">
+							<span className="block text-[12px] text-ink-3">
 								Close as duplicate of an existing case.
 							</span>
 						</button>
@@ -448,7 +448,7 @@ export default function CaseDetailRoute() {
 						if (domains.length === 0 && submissions.length === 0) return null;
 						return (
 							<div className="pp-card p-5 space-y-2.5" data-testid="cloudflare-card">
-								<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3">
+								<div className="text-[13px] font-medium text-ink-2">
 									Cloudflare categorization
 								</div>
 								{submissions.map((s) => (
@@ -491,10 +491,10 @@ export default function CaseDetailRoute() {
 														? "Confirm the threat first"
 														: undefined
 											}
-											className="w-full text-left rounded-md border border-line px-3 py-2 text-[12.5px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+											className="w-full text-left rounded-md border border-line px-3 py-2.5 text-[14px] md:text-[13px] hover:bg-paper-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 										>
 											<span className="text-ink">Submit to Cloudflare</span>
-											<span className="block text-[11px] text-ink-3">
+											<span className="block text-[12px] text-ink-3">
 												Ask Cloudflare to block this domain for everyone.
 											</span>
 										</button>
@@ -536,8 +536,8 @@ function CoPilotSummaryCard({
 	onRetry,
 }: CoPilotSummaryCardProps) {
 	return (
-		<div className="pp-card p-5" data-testid="copilot-summary-card">
-			<div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+		<div className="pp-card p-4 md:p-5" data-testid="copilot-summary-card">
+			<div className="flex items-center gap-1.5 text-[13px] font-medium text-ink-2 mb-2">
 				<SparkleIcon size={12} weight="fill" />
 				<span>Co-pilot summary</span>
 			</div>
@@ -550,7 +550,7 @@ function CoPilotSummaryCard({
 				</div>
 			) : status === "pending" ? (
 				<div
-					className="flex items-center gap-2 text-[12.5px] text-ink-3"
+					className="flex items-center gap-2 text-[13px] text-ink-3"
 					data-testid="copilot-summary-pending"
 					role="status"
 					aria-live="polite"
@@ -563,7 +563,7 @@ function CoPilotSummaryCard({
 				</div>
 			) : (
 				<div
-					className="space-y-2 text-[12.5px] text-ink-3"
+					className="space-y-2 text-[13px] text-ink-3"
 					data-testid="copilot-summary-failed"
 				>
 					<div className="flex items-start gap-1.5 text-danger">
@@ -596,11 +596,11 @@ interface PipelineTraceErrorCardProps {
 // real bug doesn't silently look like an unscored case.
 function PipelineTraceErrorCard({ reason }: PipelineTraceErrorCardProps) {
 	return (
-		<div className="pp-card p-5" data-testid="pipeline-trace-error">
-			<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+		<div className="pp-card p-4 md:p-5" data-testid="pipeline-trace-error">
+			<div className="text-[13px] font-medium text-ink-2 mb-2">
 				Pipeline trace
 			</div>
-			<div className="flex items-start gap-1.5 text-[12.5px] text-ink-3">
+			<div className="flex items-start gap-1.5 text-[13px] text-ink-3">
 				<WarningIcon
 					size={13}
 					weight="fill"
@@ -626,8 +626,8 @@ interface PipelineTraceCardProps {
 // stage drove the verdict and where time went.
 function PipelineTraceCard({ trace }: PipelineTraceCardProps) {
 	return (
-		<div className="pp-card p-5" data-testid="pipeline-trace-card">
-			<div className="text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-3">
+		<div className="pp-card p-4 md:p-5" data-testid="pipeline-trace-card">
+			<div className="text-[13px] font-medium text-ink-2 mb-3">
 				Pipeline trace
 			</div>
 			<ol className="relative space-y-3">
@@ -668,11 +668,11 @@ function PipelineStageRow({ stage, isLast }: PipelineStageRowProps) {
 			<div className="flex-1 min-w-0">
 				<div className="flex items-baseline justify-between gap-2">
 					<span className="text-[12.5px] text-ink">{label}</span>
-					<span className="pp-mono text-[11px] text-ink-3 shrink-0">
+					<span className="pp-mono text-[13px] text-ink-3 shrink-0">
 						{stage.duration_ms}ms
 					</span>
 				</div>
-				<div className="flex items-baseline gap-2 text-[11px] text-ink-3">
+				<div className="flex items-baseline gap-2 text-[13px] text-ink-3">
 					<StageStatusBadge status={stage.status} />
 					{stage.score_contrib !== 0 && (
 						<span className="pp-mono">

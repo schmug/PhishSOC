@@ -24,8 +24,8 @@ export default function SendRequestRoute() {
 	const listUrl = `/mailbox/${encodeURIComponent(mailboxId)}/send-requests`;
 
 	return (
-		<div className="px-4 md:px-10 py-6 max-w-[900px]">
-			<Link to={listUrl} className="text-[12px] text-ink-3 hover:text-ink">
+		<div className="pp-page !max-w-[900px]">
+			<Link to={listUrl} className="text-[13px] text-ink-3 hover:text-ink">
 				All send requests
 			</Link>
 			{data ? (

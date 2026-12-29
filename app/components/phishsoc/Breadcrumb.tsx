@@ -150,7 +150,7 @@ export default function Breadcrumb() {
 	return (
 		<nav
 			aria-label="Breadcrumb"
-			className="flex items-center gap-1.5 px-4 md:px-6 py-2 text-[12px] text-ink-3 border-b border-line bg-paper"
+			className="flex items-center gap-1.5 min-w-0 text-[13px] text-ink-3"
 		>
 			<ol className="flex items-center gap-1.5 min-w-0">
 				{segments.map((segment, idx) => {
@@ -177,7 +177,7 @@ export default function Breadcrumb() {
 								</Link>
 							) : (
 								<span
-									className={`truncate ${isLast ? "text-ink" : ""}`}
+									className={`truncate ${isLast ? "text-ink font-medium" : ""}`}
 									aria-current={isLast ? "page" : undefined}
 								>
 									{segment.label}

@@ -14,10 +14,10 @@ export default function EmailPanelHeader({
 	showThreadCount,
 }: EmailPanelHeaderProps) {
 	return (
-		<div className="px-4 py-3 border-b border-line shrink-0 md:px-6">
-			<h2 className="text-base font-semibold text-ink">{subject}</h2>
+		<div className="px-4 pt-1 pb-3 shrink-0 md:px-6 md:pt-5 md:pb-3">
+			<h2 className="text-[20px] font-semibold leading-snug text-ink break-words text-pretty">{subject}</h2>
 			{showThreadCount && (
-				<span className="text-xs text-ink-3 mt-0.5 block">
+				<span className="text-[13px] text-ink-3 mt-1 block">
 					{messageCount} messages in this thread
 				</span>
 			)}
