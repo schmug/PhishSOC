@@ -189,13 +189,22 @@ export async function classifyEmail(
 	input: ClassifyInput,
 	options: { model?: string; skipOnTimeout?: boolean } = {},
 ): Promise<ClassificationResult> {
-	// preserveLineBreaks: true turns <p>/<div>/<br> into newlines so that
-	// injected content in separate paragraphs ends up on distinct lines and
-	// sanitizeForClassifier's per-line passes work correctly.
-	const plain = htmlToPlainText(input.bodyHtml || "", { preserveLineBreaks: true }).slice(0, 4000);
-	const sanitizedSubject = sanitizeForClassifier(input.subject || "(no subject)");
-	const sanitizedBody = sanitizeForClassifier(plain);
-	const userMessage = `SENDER: ${input.sender}
+	const model = options.model?.trim() || DEFAULT_CLASSIFIER_MODEL;
+	// Default to TRUE: skip-on-timeout is the new behavior. A mailbox that
+	// explicitly opts out via `classification.skip_on_timeout: false` gets
+	// the legacy fail-closed-suspicious-on-timeout behavior for backward
+	// compat. See issue #28 (narrowing of "fail closed on LLM timeouts").
+	const skipOnTimeout = options.skipOnTimeout ?? true;
+
+	try {
+		// Input is built inside the try so the catch below covers it too.
+		// preserveLineBreaks: true turns <p>/<div>/<br> into newlines so that
+		// injected content in separate paragraphs ends up on distinct lines and
+		// sanitizeForClassifier's per-line passes work correctly.
+		const plain = htmlToPlainText(input.bodyHtml || "", { preserveLineBreaks: true }).slice(0, 4000);
+		const sanitizedSubject = sanitizeForClassifier(input.subject || "(no subject)");
+		const sanitizedBody = sanitizeForClassifier(plain);
+		const userMessage = `SENDER: ${input.sender}
 AUTH: spf=${input.auth.spf} dkim=${input.auth.dkim} dmarc=${input.auth.dmarc}
 
 <<<EMAIL_START>>>
@@ -205,14 +214,6 @@ BODY:
 ${sanitizedBody}
 <<<EMAIL_END>>>`;
 
-	const model = options.model?.trim() || DEFAULT_CLASSIFIER_MODEL;
-	// Default to TRUE: skip-on-timeout is the new behavior. A mailbox that
-	// explicitly opts out via `classification.skip_on_timeout: false` gets
-	// the legacy fail-closed-suspicious-on-timeout behavior for backward
-	// compat. See issue #28 (narrowing of "fail closed on LLM timeouts").
-	const skipOnTimeout = options.skipOnTimeout ?? true;
-
-	try {
 		// The override seam runs INSIDE the try so tests can simulate a
 		// timeout/AbortError by throwing from the injected classifier and
 		// exercise the production catch-block discrimination logic.

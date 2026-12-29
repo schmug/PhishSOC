@@ -56,21 +56,24 @@ const NAMED_ENTITIES: Record<string, string> = {
 	rlm: "",
 };
 
+/** Highest valid Unicode code point. */
+const MAX_CODE_POINT = 0x10ffff;
+
 /**
  * Decode HTML entities in already-extracted text. Numeric (`&#39;`, `&#x27;`)
  * and the small set of named entities above are recognized. Unknown entities
- * are left as-is — no double-decoding.
+ * and numbers that are not a code point are left as-is — no double-decoding.
  */
 function decodeEntities(text: string): string {
 	if (!text || text.indexOf("&") === -1) return text;
 	return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (match, body: string) => {
 		if (body.startsWith("#x") || body.startsWith("#X")) {
 			const code = Number.parseInt(body.slice(2), 16);
-			return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+			return code <= MAX_CODE_POINT ? String.fromCodePoint(code) : match;
 		}
 		if (body.startsWith("#")) {
 			const code = Number.parseInt(body.slice(1), 10);
-			return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+			return code <= MAX_CODE_POINT ? String.fromCodePoint(code) : match;
 		}
 		const named = NAMED_ENTITIES[body.toLowerCase()];
 		return named ?? match;
