@@ -2,6 +2,7 @@
 
 import {
 	EnvelopeSimpleIcon,
+	ListChecksIcon,
 	ListIcon,
 	ShieldCheckIcon,
 	SparkleIcon,
@@ -49,10 +50,7 @@ function Item({
 	);
 }
 
-/**
- * Thumb-reach navigation on phones. A `Today` page goes first here, before
- * Mail, once that route exists.
- */
+/** Thumb-reach navigation on phones. */
 export default function BottomNav({
 	mailboxId,
 	unread,
@@ -63,6 +61,7 @@ export default function BottomNav({
 }: BottomNavProps) {
 	const { pathname } = useLocation();
 	const base = mailboxId ? `/mailbox/${encodeURIComponent(mailboxId)}` : "";
+	const onToday = pathname === "/today";
 	const onMail = pathname === "/inbox" || /\/(emails\/|search$)/.test(pathname);
 	const onSecurity = pathname === "/" || /\/(dashboard|cases|hub)(\/|$)/.test(pathname);
 
@@ -72,6 +71,13 @@ export default function BottomNav({
 			className="md:hidden shrink-0 border-t border-line bg-frame pp-safe-b"
 		>
 			<div className="flex h-16 items-stretch px-1 text-ink-3">
+				<Link to="/today" className={ITEM} aria-current={onToday ? "page" : undefined}>
+					<Item
+						active={onToday}
+						icon={<ListChecksIcon size={22} weight={onToday ? "bold" : "regular"} />}
+						label="Today"
+					/>
+				</Link>
 				<Link
 					to={mailboxId ? `${base}/emails/inbox` : "/inbox"}
 					className={ITEM}

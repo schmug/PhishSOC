@@ -8,6 +8,7 @@ import {
 	GearSixIcon,
 	GlobeIcon,
 	GraphIcon,
+	ListChecksIcon,
 	MoonIcon,
 	PaperPlaneTiltIcon,
 	SparkleIcon,
@@ -466,6 +467,7 @@ function NavContents({
 					icon={<BuildingsIcon size={16} />}
 					label="Overview"
 				/>
+				<NavItem to="/today" icon={<ListChecksIcon size={16} />} label="Today" />
 				<NavItem to="/inbox" icon={<TrayIcon size={16} />} label="All inboxes" />
 				<NavItem
 					to="/mailboxes"

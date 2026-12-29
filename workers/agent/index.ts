@@ -2,6 +2,7 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
+import { logged } from "../lib/agent-log";
 import { AIChatAgent } from "@cloudflare/ai-chat";
 import {
 	convertToModelMessages,
@@ -104,6 +105,8 @@ function resolveSystemPrompt(prompt: string | undefined): string {
 }
 
 function createEmailTools(env: Env, mailboxId: string) {
+	const actor = "Assistant";
+	const draft = { actor, action: "draft" as const, created: (r: object) => (r as { draftId?: string }).draftId };
 	return {
 		list_emails: defineTool({
 			description:
@@ -180,13 +183,13 @@ function createEmailTools(env: Env, mailboxId: string) {
 					),
 			}),
 			execute: async ({ to, subject, body }): Promise<unknown> => {
-				return toolDraftEmail(env, mailboxId, {
+				return logged(env, mailboxId, draft, () => toolDraftEmail(env, mailboxId, {
 					to,
 					subject,
 					body,
 					isPlainText: true,
 					createdBy: "agent",
-				});
+				}));
 			},
 		}),
 
@@ -211,7 +214,7 @@ function createEmailTools(env: Env, mailboxId: string) {
 				subject,
 				body,
 			}): Promise<unknown> => {
-				return toolDraftReply(env, mailboxId, {
+				return logged(env, mailboxId, draft, () => toolDraftReply(env, mailboxId, {
 					originalEmailId,
 					to,
 					subject,
@@ -219,7 +222,7 @@ function createEmailTools(env: Env, mailboxId: string) {
 					isPlainText: true,
 					runVerifyDraft: true,
 					createdBy: "agent",
-				});
+				}));
 			},
 		}),
 
@@ -230,7 +233,10 @@ function createEmailTools(env: Env, mailboxId: string) {
 				read: z.boolean().describe("true to mark as read, false for unread"),
 			}),
 			execute: async ({ emailId, read }): Promise<unknown> => {
-				return toolMarkEmailRead(env, mailboxId, emailId, read);
+				const detail = read ? "read" : "unread";
+				return logged(env, mailboxId, { actor, action: "mark", emailId, detail }, () =>
+					toolMarkEmailRead(env, mailboxId, emailId, read),
+				);
 			},
 		}),
 
@@ -242,7 +248,9 @@ function createEmailTools(env: Env, mailboxId: string) {
 				folderId: z.string().describe(MOVE_FOLDER_TOOL_DESCRIPTION),
 			}),
 			execute: async ({ emailId, folderId }): Promise<unknown> => {
-				return toolMoveEmail(env, mailboxId, emailId, folderId);
+				return logged(env, mailboxId, { actor, action: "move", emailId, detail: folderId }, () =>
+					toolMoveEmail(env, mailboxId, emailId, folderId),
+				);
 			},
 		}),
 
@@ -253,7 +261,9 @@ function createEmailTools(env: Env, mailboxId: string) {
 				draftId: z.string().describe("The ID of the draft to delete"),
 			}),
 			execute: async ({ draftId }): Promise<unknown> => {
-				return toolDiscardDraft(env, mailboxId, draftId);
+				return logged(env, mailboxId, { actor, action: "delete", emailId: draftId }, () =>
+					toolDiscardDraft(env, mailboxId, draftId),
+				);
 			},
 		}),
 	};
@@ -613,6 +623,9 @@ Based on the email content and thread context above, draft a reply using draft_r
 						},
 						[],
 					);
+					await draftStub
+						.recordAgentAction({ actor: "Assistant", action: "draft", emailId: draftId })
+						.catch((e: unknown) => console.error("agent log failed:", (e as Error).message));
 					// Inline text saved as draft
 				}
 			}

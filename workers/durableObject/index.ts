@@ -73,6 +73,21 @@ import {
 	_getThreadedEmailsImpl,
 	type ThreadedCursor,
 } from "./threaded-emails";
+import {
+	_getActionTargetImpl,
+	_getFollowUpImpl,
+	_listAgentActionsImpl,
+	_listFollowUpsImpl,
+	_nextFollowUpDueImpl,
+	_recordAgentActionImpl,
+	_setFollowUpImpl,
+	_takeDueFollowUpsImpl,
+	_undoAgentActionImpl,
+	type FollowUpSetter,
+	type NewAgentAction,
+} from "./follow-ups";
+import type { FollowUpInput } from "../../shared/follow-up";
+import { pushDueFollowUps } from "../lib/push-notify";
 import { _withSnippets, plainSnippet } from "./snippets";
 import {
 	_findSentThreadForReplyImpl,
@@ -1311,6 +1326,7 @@ export class MailboxDO extends DurableObject<Env> {
 	 * Wipe ALL state for this mailbox DO. Used by the mailbox-delete flow.
 	 */
 	async reset(): Promise<void> {
+		await this.ctx.storage.deleteAlarm();
 		await this.ctx.storage.deleteAll();
 	}
 
@@ -2541,6 +2557,77 @@ export class MailboxDO extends DurableObject<Env> {
 		if (_getSendRequestImpl(sql, id)?.status !== "pending") return false;
 		await this.createEmail(Folders.DRAFT, draft, []);
 		return _decideSendRequestImpl(sql, id, { status: "edited", by }, Date.now());
+	}
+
+	// ── Follow-ups and the agent log ─────────────────────────────────
+
+	/** One mailbox's part of the Today page. */
+	async getToday(auto: boolean, actionsSinceMs: number) {
+		const sql = this.ctx.storage.sql as SqlLike;
+		const { now, later } = _listFollowUpsImpl(sql, Date.now(), auto);
+		const unread = [
+			...sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM emails WHERE folder_id = ?1 AND read = 0`, Folders.INBOX),
+		][0];
+		return {
+			now,
+			later,
+			unread: Number(unread?.n ?? 0),
+			approvals: _listSendRequestsImpl(this.#sendRequestSql())
+				.filter((r) => r.status === "pending")
+				.map(({ id, subject, to, createdAt }) => ({ id, subject, to: [to].flat(), created_at: createdAt })),
+			actions: _listAgentActionsImpl(sql, actionsSinceMs),
+		};
+	}
+
+	async listFollowUps(auto: boolean) {
+		return _listFollowUpsImpl(this.ctx.storage.sql as SqlLike, Date.now(), auto);
+	}
+
+	async getFollowUp(threadId: string) {
+		return _getFollowUpImpl(this.ctx.storage.sql as SqlLike, threadId);
+	}
+
+	/** `mailboxId` is kept for the alarm, which can't know which mailbox it runs for. */
+	async setFollowUp(mailboxId: string, threadId: string, input: FollowUpInput, by: FollowUpSetter): Promise<boolean> {
+		const sql = this.ctx.storage.sql as SqlLike;
+		const previousFollowUp = _getFollowUpImpl(sql, threadId);
+		const now = Date.now();
+		if (!_setFollowUpImpl(sql, threadId, input, by, now)) return false;
+		if (by.agent) {
+			_recordAgentActionImpl(sql, { actor: by.name, action: "follow_up", threadId, detail: input.state, previousFollowUp }, now);
+		}
+		await this.ctx.storage.put("mailbox_id", mailboxId);
+		await this.#scheduleReminder();
+		return true;
+	}
+
+	async getActionTarget(emailId: string) {
+		return _getActionTargetImpl(this.ctx.storage.sql as SqlLike, emailId);
+	}
+
+	async recordAgentAction(action: NewAgentAction): Promise<void> {
+		_recordAgentActionImpl(this.ctx.storage.sql as SqlLike, action, Date.now());
+	}
+
+	async undoAgentAction(id: number): Promise<boolean> {
+		const undone = _undoAgentActionImpl(this.ctx.storage.sql as SqlLike, id);
+		if (undone) await this.#scheduleReminder();
+		return undone;
+	}
+
+	async #scheduleReminder(): Promise<void> {
+		const due = _nextFollowUpDueImpl(this.ctx.storage.sql as SqlLike);
+		if (due === null) await this.ctx.storage.deleteAlarm();
+		else await this.ctx.storage.setAlarm(due);
+	}
+
+	/** Runs when a follow-up is due. */
+	async alarm(): Promise<void> {
+		const due = _takeDueFollowUpsImpl(this.ctx.storage.sql as SqlLike, Date.now());
+		await this.#scheduleReminder();
+		const mailboxId = await this.ctx.storage.get<string>("mailbox_id");
+		if (due.length === 0 || !mailboxId) return;
+		await pushDueFollowUps(this.env, this.env.MAILBOX.get(this.ctx.id), mailboxId, due);
 	}
 
 	// ── Push notifications ───────────────────────────────────────────

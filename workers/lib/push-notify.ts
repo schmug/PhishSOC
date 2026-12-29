@@ -6,6 +6,7 @@ import { Folders } from "../../shared/folders";
 import type { MailboxDO } from "../durableObject";
 import { PUSH_DETAILS_TTL_MS, type PushDevice } from "../durableObject/push-subscriptions";
 import { SEND_REQUEST_TTL_MS } from "../durableObject/send-requests";
+import type { FollowUpItem } from "../../shared/follow-up";
 import type { Env } from "../types";
 import { finalVerdict, type ReceivedMail } from "./claude-trigger";
 import { callerInAcl, readMailboxAcl } from "./mailbox-acl";
@@ -132,6 +133,35 @@ export async function pushNewMail(
 		(device) => (scanned && device.seenAt > recent ? full : brief),
 		NEW_MAIL_TTL_SECONDS,
 	);
+}
+
+/** Remind a mailbox's devices of follow-ups that are due. Never throws. */
+export async function pushDueFollowUps(
+	env: Env,
+	stub: DurableObjectStub<MailboxDO>,
+	mailboxId: string,
+	due: FollowUpItem[],
+): Promise<void> {
+	const devices = await listDevices(stub);
+	if (devices.length === 0) return;
+	const [first] = due;
+	const brief: PushMessage = {
+		title: due.length === 1 ? "Follow-up due" : `${due.length} follow-ups due`,
+		body: `In ${mailboxId}`,
+		url: "/today",
+		tag: `follow-up:${due.length === 1 ? first.thread_id : mailboxId}`,
+	};
+	const full: PushMessage =
+		due.length === 1
+			? {
+					...brief,
+					title: first.reason === "no_reply" ? "No reply yet" : "Follow-up due",
+					body: `${oneLine(first.subject ?? "", MAX_SUBJECT) || "(no subject)"}\nIn ${mailboxId}`,
+					url: `/inbox?mailbox=${encodeURIComponent(mailboxId)}&email=${encodeURIComponent(first.email_id)}`,
+				}
+			: brief;
+	const recent = Date.now() - PUSH_DETAILS_TTL_MS;
+	await pushToDevices(env, stub, mailboxId, devices, (d) => (d.seenAt > recent ? full : brief), NEW_MAIL_TTL_SECONDS);
 }
 
 async function listDevices(stub: DurableObjectStub<MailboxDO>): Promise<ListedDevice[]> {

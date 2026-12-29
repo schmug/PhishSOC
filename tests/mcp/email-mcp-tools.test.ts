@@ -30,12 +30,14 @@ const EXPECTED_TOOLS = [
 	"get_send_request",
 	"get_thread",
 	"list_emails",
+	"list_follow_ups",
 	"list_mailboxes",
 	"mark_email_read",
 	"move_email",
 	"search_emails",
 	"send_email",
 	"send_reply",
+	"set_follow_up",
 	"update_draft",
 ];
 
@@ -62,7 +64,7 @@ describe("EmailMCP tool surface", () => {
 		for (const t of tools) expect(t.inputSchema.type).toBe("object");
 		// Clients use this hint to separate read tools from the rest.
 		const readOnly = tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
-		expect(readOnly.sort()).toEqual(["check_mail", "get_email", "get_send_request", "get_thread", "list_emails", "list_mailboxes", "search_emails"]);
+		expect(readOnly.sort()).toEqual(["check_mail", "get_email", "get_send_request", "get_thread", "list_emails", "list_follow_ups", "list_mailboxes", "search_emails"]);
 
 		const listEmails = tools.find((t) => t.name === "list_emails")!;
 		const props = listEmails.inputSchema.properties as Record<string, { type?: string; default?: unknown }>;

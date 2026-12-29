@@ -50,6 +50,9 @@ async function connect(opts: {
 		updateEmail: vi.fn(async () => ({})),
 		moveEmail: vi.fn(async () => true),
 		deleteEmail: vi.fn(async () => []),
+		setFollowUp: vi.fn(async () => true),
+		getActionTarget: vi.fn(async () => null),
+		recordAgentAction: vi.fn(async () => {}),
 	};
 	const env = {
 		BUCKET: bucket,
@@ -74,6 +77,7 @@ const settings = (mcpAccess?: unknown) => JSON.stringify(mcpAccess === undefined
 /** Every mailbox tool with valid arguments, and the lowest level that may use it. */
 const TOOL_LEVELS: Array<[string, McpAccess, Record<string, unknown>]> = [
 	["check_mail", "read", { mailboxIds: [MB] }],
+	["list_follow_ups", "read", { mailboxIds: [MB] }],
 	["list_emails", "read", {}],
 	["get_email", "read", { emailId: "e1" }],
 	["get_thread", "read", { threadId: "t1" }],
@@ -83,6 +87,7 @@ const TOOL_LEVELS: Array<[string, McpAccess, Record<string, unknown>]> = [
 	["update_draft", "draft", { draftId: "d1", subject: "s" }],
 	["mark_email_read", "organize", { emailId: "e1", read: true }],
 	["move_email", "organize", { emailId: "e1", folderId: "archive" }],
+	["set_follow_up", "organize", { threadId: "t1", state: "done" }],
 	["delete_email", "full", { emailId: "e1" }],
 	["get_send_request", "read", { requestId: "r1" }],
 	["send_reply", "draft", { originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],

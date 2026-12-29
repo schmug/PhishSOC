@@ -58,6 +58,7 @@ import { pushNewMail } from "./lib/push-notify";
 import { pushRoutes } from "./routes/push";
 import { sendRequestRoutes } from "./routes/send-requests";
 import { unifiedInboxRoutes } from "./routes/unified-inbox";
+import { followUpRoutes, todayRoutes } from "./routes/today";
 import { hubUiRoutes } from "./routes/hub-ui";
 import { sidecarRoutes } from "./routes/sidecar";
 import { sidecarConfigOf, sidecarHealthOf } from "./lib/sidecar-config";
@@ -196,12 +197,14 @@ app.route("/api/v1/domains/:domain/blocklist", domainBlocklistRoutes);
 app.route("/api/v1/mailboxes/:mailboxId/hub", hubUiRoutes);
 app.route("/api/v1/mailboxes/:mailboxId/sidecar", sidecarRoutes);
 app.route("/api/v1/mailboxes/:mailboxId", sendRequestRoutes);
+app.route("/api/v1/mailboxes/:mailboxId", followUpRoutes);
 app.route("/api/v1/mailboxes/:mailboxId", pushRoutes);
 app.route("/api/v1/mailboxes/:mailboxId", sendEmailRoutes);
 
 // Unified All inboxes (spec 2026-09-26). Not under /mailboxes/:mailboxId, so
 // requireMailbox does not run — the route ACL-filters every mailbox itself.
 app.route("/api/v1/inbox", unifiedInboxRoutes);
+app.route("/api/v1/today", todayRoutes);
 
 // Rejects strings that aren't registrable domains (no protocol, path, @, single label).
 function isValidRegistrableDomain(d: string): boolean {
