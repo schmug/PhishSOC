@@ -46,6 +46,12 @@ describe("htmlToPlainText", () => {
 		expect(htmlToPlainText("&#39;hi&#39; &#x2014; ok")).toBe("'hi' — ok");
 	});
 
+	it("leaves numeric entities above the last code point unchanged", () => {
+		const input = "a &#1114112; b &#x110000; c &#99999999999999999999; d";
+		expect(htmlToPlainText(input)).toBe(input);
+		expect(htmlToPlainText("&#1114111;&#x10FFFF;")).toBe("\u{10FFFF}\u{10FFFF}");
+	});
+
 	it("strips HTML comments", () => {
 		expect(htmlToPlainText("a<!-- evil -->b")).toBe("a b");
 	});

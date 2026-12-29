@@ -151,6 +151,8 @@ export interface FinalVerdict {
 	signals: string[];
 	/** If a triage tier short-circuited the pipeline, which one. */
 	triage?: "hard_allow" | "hard_block" | "folder_bypass" | "attachment_block";
+	/** The scan threw and this is the stand-in verdict. See `scan-failure.ts`. */
+	scan_failed?: boolean;
 }
 
 export interface VerdictInputs {

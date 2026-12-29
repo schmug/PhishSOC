@@ -271,6 +271,8 @@ export interface SecurityVerdict {
 	signals: string[];
 	/** Present when a triage tier short-circuited the pipeline. */
 	triage?: "hard_allow" | "hard_block" | "attachment_block" | "folder_bypass";
+	/** The scan failed, so the message was not checked (workers/security/scan-failure.ts). */
+	scan_failed?: boolean;
 }
 
 export type SendRequestStatus = "pending" | "sending" | "sent" | "denied" | "expired" | "edited" | "failed";

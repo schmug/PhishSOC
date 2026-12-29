@@ -11,6 +11,7 @@ import type { Email } from "~/types";
 
 vi.mock("~/components/EmailIframe", () => ({ default: () => null }));
 
+import { scanFailedVerdict } from "../../workers/security/scan-failure";
 import ThreadMessage from "~/components/email-panel/ThreadMessage";
 
 const email: Email = {
@@ -36,6 +37,13 @@ describe("ThreadMessage — security verdict", () => {
 		render(<ThreadMessage email={email} isLast isExpanded onToggleExpand={() => {}} />);
 		expect(screen.getByText("Allowed by security pipeline")).toBeInTheDocument();
 		expect(screen.getByText(/score 14\/100/)).toBeInTheDocument();
+	});
+
+	it("says a message was not scanned, without a score", () => {
+		const failed = { ...email, security_verdict: JSON.stringify(scanFailedVerdict()) };
+		render(<ThreadMessage email={failed} isLast isExpanded onToggleExpand={() => {}} />);
+		expect(screen.getByText("Not scanned")).toBeInTheDocument();
+		expect(screen.queryByText(/score /)).toBeNull();
 	});
 
 	it("does not show the verdict card while collapsed", () => {
