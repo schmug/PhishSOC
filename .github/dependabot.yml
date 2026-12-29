@@ -9,6 +9,15 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 5
     versioning-strategy: increase-if-necessary
+    # Majors break the grouped PRs (one peer conflict fails the whole install), so
+    # they are upgraded by hand. `ignore` with update-types only affects version
+    # updates: security updates still open PRs for any version.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # `agents` pins an exact SDK version as a peer, so the two move together by hand.
+      - dependency-name: "@modelcontextprotocol/sdk"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
     groups:
       tiptap:
         patterns:
@@ -26,6 +35,8 @@ updates:
           - "@cloudflare/*"
           - "wrangler"
           - "workers-ai-provider"
+          # @cloudflare/ai-chat requires a recent `agents`, so bump them together.
+          - "agents"
       dev-dependencies:
         dependency-type: development
         patterns:
@@ -46,6 +57,7 @@ updates:
           - "react-router"
           - "@react-router/*"
           - "workers-ai-provider"
+          - "agents"
       # Security-update only: keeps react-router and @react-router/* in lockstep so a
       # security bump never skews react-router vs @react-router/dev (TS2314 on +types).
       # Without this group, Dependabot bundles all npm security updates into one PR.
