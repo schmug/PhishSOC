@@ -4,7 +4,9 @@
 
 import { WarningIcon } from "@phosphor-icons/react";
 import { Loader } from "@cloudflare/kumo";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { statusLabel } from "~/components/phishsoc/verdict";
 import Sparkline from "~/components/phishsoc/Sparkline";
 import { useDashboardSummary } from "~/queries/dashboard";
 import type { DashboardCase, DashboardSummary } from "~/types";
@@ -14,7 +16,7 @@ export default function DashboardRoute() {
 	const { data, isLoading, isError, refetch } = useDashboardSummary(mailboxId);
 
 	return (
-		<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-6">
+		<div className="pp-page space-y-6">
 			<DashboardHeader />
 
 			{isLoading ? (
@@ -30,17 +32,25 @@ export default function DashboardRoute() {
 	);
 }
 
+function greetingFor(hour: number): string {
+	if (hour < 5 || hour >= 18) return "Good evening";
+	return hour < 12 ? "Good morning" : "Good afternoon";
+}
+
 function DashboardHeader() {
+	// The server doesn't know the reader's clock, so settle this after mount.
+	const [greeting, setGreeting] = useState("Good morning");
+	useEffect(() => setGreeting(greetingFor(new Date().getHours())), []);
 	return (
 		<div>
-			<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
-				Operations · last 24 hours
+			<div className="pp-eyebrow mb-1">
+				This mailbox · last 24 hours
 			</div>
-			<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
-				Good morning.
+			<h1 className="pp-title mb-2">
+				{greeting}
 			</h1>
-			<p className="pp-serif text-[24px] leading-tight text-ink-3 max-w-2xl">
-				Here's what changed overnight.
+			<p className="text-[15px] leading-snug text-ink-3 max-w-2xl">
+				What the pipeline caught, and what still needs you.
 			</p>
 		</div>
 	);
@@ -56,7 +66,7 @@ function DashboardError({ onRetry }: { onRetry: () => void }) {
 				<div className="text-[14px] font-medium text-ink mb-1">
 					Couldn't load the dashboard
 				</div>
-				<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+				<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 					The dashboard endpoint didn't respond. Check the worker logs and retry.
 				</p>
 				<button
@@ -121,13 +131,13 @@ function KpiGrid({ data }: { data: DashboardSummary }) {
 	];
 
 	return (
-		<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+		<div className="pp-stats md:grid-cols-3 xl:grid-cols-6">
 			{kpis.map((k) => (
-				<div key={k.label} className="pp-card p-4">
-					<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-2">
+				<div key={k.label}>
+					<div className="text-[13px] text-ink-3 mb-1.5">
 						{k.label}
 					</div>
-					<div className="pp-serif text-[36px] leading-none text-ink">
+					<div className="pp-serif text-[32px] md:text-[36px] leading-none text-ink">
 						{k.value}
 					</div>
 				</div>
@@ -147,15 +157,15 @@ function ThreatPressureCard({ values }: { values: number[] }) {
 	return (
 		<div className="pp-card p-5 lg:col-span-2 flex flex-col gap-3">
 			<div className="flex items-baseline justify-between gap-3">
-				<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
+				<div className="text-[13px] font-medium text-ink-2">
 					Threat pressure · 24h
 				</div>
-				<div className="text-[12px] text-ink-3">
+				<div className="text-[13px] text-ink-3">
 					{total} actioned
 				</div>
 			</div>
-			<Sparkline values={values} height={56} />
-			<p className="text-[11.5px] text-ink-3">
+			<Sparkline values={values} height={64} />
+			<p className="text-[13px] text-ink-3">
 				Per-2-hour count of emails the pipeline tagged, quarantined, or blocked.
 			</p>
 		</div>
@@ -167,25 +177,25 @@ function RecentCasesCard({
 	cases,
 }: { mailboxId: string; cases: DashboardCase[] }) {
 	return (
-		<div className="pp-card p-5">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mb-3">
+		<div className="pp-card p-4 md:p-5">
+			<div className="text-[13px] font-medium text-ink-2 mb-3">
 				Recent cases
 			</div>
 			{cases.length === 0 ? (
-				<p className="text-[12.5px] text-ink-3">No cases yet.</p>
+				<p className="text-[13px] text-ink-3">No cases yet.</p>
 			) : (
-				<ul className="space-y-2">
+				<ul className="-mx-2">
 					{cases.map((c) => (
 						<li key={c.id}>
 							<Link
 								to={`/mailbox/${mailboxId}/cases/${c.id}`}
-								className="block group"
+								className="block group rounded-md px-2 py-2.5 md:py-2 hover:bg-paper-2 transition-colors"
 							>
 								<div className="text-[13px] text-ink truncate group-hover:text-accent">
 									{c.title}
 								</div>
-								<div className="text-[11px] text-ink-3">
-									{c.status} · {formatRelative(c.updated_at)}
+								<div className="text-[13px] text-ink-3">
+									{statusLabel(c.status)} · {formatRelative(c.updated_at)}
 								</div>
 							</Link>
 						</li>

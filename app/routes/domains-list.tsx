@@ -104,7 +104,7 @@ export default function DomainsListRoute() {
 
 	return (
 		<Shell>
-			<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-6">
+			<div className="pp-page space-y-6">
 				<DomainsHeader
 					count={data?.length ?? 0}
 					onAddDomain={() => setIsAddOpen(true)}
@@ -165,16 +165,16 @@ function DomainsHeader({
 	return (
 		<div className="flex items-start justify-between gap-4">
 			<div>
-				<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
+				<div className="pp-eyebrow mb-1">
 					Org · domains
 				</div>
-				<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
-					Domains.
+				<h1 className="pp-title mb-2">
+					Domains
 				</h1>
-				<p className="pp-serif text-[24px] leading-tight text-ink-3 max-w-2xl">
+				<p className="text-[15px] leading-snug text-ink-3 max-w-2xl">
 					{count > 0
-						? `${count} domain${count === 1 ? "" : "s"} provisioned.`
-						: "No domains provisioned yet."}
+						? `${count} domain${count === 1 ? "" : "s"} provisioned`
+						: "No domains provisioned yet"}
 				</p>
 			</div>
 			<Button
@@ -200,7 +200,7 @@ function DomainsError({ onRetry }: { onRetry: () => void }) {
 				<div className="text-[14px] font-medium text-ink mb-1">
 					Couldn't load the domains list
 				</div>
-				<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+				<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 					The domains endpoint didn't respond. Check the worker logs and retry.
 				</p>
 				<button
@@ -255,10 +255,10 @@ function EmptyDomains({ onAddDomain }: { onAddDomain: () => void }) {
 function DomainPrepChecklist({ className }: { className?: string }) {
 	return (
 		<div className={className}>
-			<p className="text-[11px] uppercase tracking-[0.06em] text-ink-3 mb-1.5">
+			<p className="text-[13px] font-medium text-ink-2 mb-1.5">
 				Before mail arrives, complete these steps:
 			</p>
-			<ol className="space-y-1 text-[12.5px] text-ink-3 list-decimal list-inside">
+			<ol className="space-y-1 text-[13px] text-ink-3 list-decimal list-inside">
 				<li>
 					Enable <strong className="text-ink">Email Routing</strong> on the
 					domain in the Cloudflare dashboard and add a catch-all rule forwarding
@@ -302,7 +302,7 @@ function NoDomainsMatch({
 				<div className="text-[14px] font-medium text-ink mb-1">
 					No domains match "{query}"
 				</div>
-				<p className="text-[12.5px] text-ink-3 leading-relaxed mb-2">
+				<p className="text-[13px] text-ink-3 leading-relaxed mb-2">
 					Try a different substring, or clear the filter to see every
 					provisioned domain.
 				</p>
@@ -331,8 +331,8 @@ function DomainsControls({
 }) {
 	return (
 		<div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-			<label className="flex items-center gap-2 text-[12px] text-ink-3">
-				<span className="uppercase tracking-[0.06em] text-[10.5px]">
+			<label className="flex items-center gap-2 text-[13px] text-ink-3">
+				<span className="text-[13px]">
 					Filter
 				</span>
 				<input
@@ -341,16 +341,16 @@ function DomainsControls({
 					onChange={(e) => onFilterChange(e.target.value)}
 					placeholder="domain substring"
 					aria-label="Filter domains by name"
-					className="rounded-md border border-line bg-paper px-2.5 py-1 text-[13px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent w-full sm:w-64"
+					className="h-11 md:h-9 rounded-md border border-line bg-raised px-3 text-[13px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent w-full sm:w-64"
 				/>
 			</label>
-			<label className="flex items-center gap-2 text-[12px] text-ink-3 sm:ml-auto">
-				<span className="uppercase tracking-[0.06em] text-[10.5px]">Sort</span>
+			<label className="flex items-center gap-2 text-[13px] text-ink-3 sm:ml-auto">
+				<span className="text-[13px]">Sort</span>
 				<select
 					value={sortKey}
 					onChange={(e) => onSortKeyChange(e.target.value as SortKey)}
 					aria-label="Sort domains"
-					className="rounded-md border border-line bg-paper px-2 py-1 text-[13px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+					className="h-11 md:h-9 max-md:flex-1 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 				>
 					{SORT_OPTIONS.map((opt) => (
 						<option key={opt.value} value={opt.value}>
@@ -372,9 +372,9 @@ function DomainsTable({
 }) {
 	return (
 		<div className="pp-card overflow-hidden">
-			<table className="w-full text-[13px]">
-				<thead>
-					<tr className="text-left text-[10.5px] uppercase tracking-[0.06em] text-ink-3 border-b border-line">
+			<table className="w-full text-[13px] max-md:block">
+				<thead className="max-md:hidden">
+					<tr className="text-left text-[13px] font-medium text-ink-2 border-b border-line">
 						<th className="px-4 py-2.5 font-normal">Domain</th>
 						<th className="px-4 py-2.5 font-normal text-right">Mailboxes</th>
 						<th className="px-4 py-2.5 font-normal text-right">
@@ -384,30 +384,33 @@ function DomainsTable({
 						<th className="px-4 py-2.5 font-normal w-10" />
 					</tr>
 				</thead>
-				<tbody>
+				<tbody className="max-md:block">
 					{domains.map((d) => (
 						<tr
 							key={d.domain}
-							className="border-b border-line last:border-b-0 hover:bg-paper-2 transition-colors group"
+							className="border-b border-line last:border-b-0 hover:bg-paper-2 transition-colors group max-md:relative max-md:flex max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1 max-md:px-4 max-md:py-3.5"
 						>
-							<td className="px-4 py-3">
+							<td className="px-4 py-3 max-md:w-full max-md:p-0 max-md:pr-10">
 								<RouterLink
 									to={`/domains/${encodeURIComponent(d.domain)}`}
-									className="text-ink hover:text-accent transition-colors"
+									className="text-ink hover:text-accent transition-colors max-md:text-[15px] max-md:font-medium max-md:after:absolute max-md:after:inset-0"
 								>
 									{d.domain}
 								</RouterLink>
 							</td>
-							<td className="px-4 py-3 text-right pp-mono tabular-nums text-ink-2">
+							<td className="px-4 py-3 text-right tabular-nums text-ink-2 max-md:p-0">
 								{d.mailboxesCount}
+								<span aria-hidden className="text-ink-3 md:hidden"> mailboxes</span>
 							</td>
-							<td className="px-4 py-3 text-right pp-mono tabular-nums text-ink-2">
+							<td className="px-4 py-3 text-right tabular-nums text-ink-2 max-md:p-0">
 								{d.threatsBlocked24h}
+								<span aria-hidden className="text-ink-3 md:hidden"> blocked today</span>
 							</td>
-							<td className="px-4 py-3 text-right pp-mono tabular-nums text-ink-2">
+							<td className="px-4 py-3 text-right tabular-nums text-ink-2 max-md:p-0">
 								{d.openCases}
+								<span aria-hidden className="text-ink-3 md:hidden"> open cases</span>
 							</td>
-							<td className="px-4 py-3 text-right">
+							<td className="px-4 py-3 text-right max-md:absolute max-md:right-1 max-md:top-1/2 max-md:z-10 max-md:-translate-y-1/2 max-md:p-0">
 								<Tooltip
 									content={`Remove ${d.domain} from available domains`}
 									asChild
@@ -416,7 +419,7 @@ function DomainsTable({
 										type="button"
 										aria-label={`Remove ${d.domain} from available domains`}
 										onClick={() => onRemoveDomain(d.domain)}
-										className="opacity-0 group-hover:opacity-100 transition-opacity text-ink-3 hover:text-red-500"
+										className="flex h-11 w-11 items-center justify-center rounded-md text-ink-3 transition-opacity hover:text-danger md:ml-auto md:h-8 md:w-8 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 									>
 										<TrashIcon size={14} />
 									</button>
@@ -512,7 +515,7 @@ function AddDomainDialog({
 							autoComplete="off"
 							spellCheck={false}
 						/>
-						{error && <p className="text-[12px] text-red-500 mt-1">{error}</p>}
+						{error && <p className="text-[12px] text-danger mt-1">{error}</p>}
 					</div>
 
 					<DomainPrepChecklist />

@@ -6,6 +6,7 @@
 // `email` param must not linger (so a later refresh/refetch doesn't re-fire it).
 
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route, Routes } from "react-router";
 import { renderWithProviders } from "./test-utils";
@@ -25,11 +26,11 @@ const INBOX_EMAIL = {
 	needs_reply: false,
 };
 
+const LOADED = { data: { emails: [INBOX_EMAIL], totalCount: 1 }, isFetching: false, isError: false };
+let list: { data?: typeof LOADED.data; isFetching: boolean; isError: boolean } = LOADED;
+
 vi.mock("~/queries/emails", () => ({
-	useEmails: () => ({
-		data: { emails: [INBOX_EMAIL], totalCount: 1 },
-		isFetching: false,
-	}),
+	useEmails: () => list,
 	useMarkThreadRead: () => ({ mutate: vi.fn() }),
 	useDeleteEmail: () => ({ mutate: vi.fn() }),
 	useUpdateEmail: () => ({ mutate: vi.fn() }),
@@ -71,6 +72,7 @@ function renderEmailList(path: string) {
 describe("EmailListRoute — ?email= deep-link auto-select (issue #563)", () => {
 	beforeEach(() => {
 		useUIStore.setState({ selectedEmailId: null, isComposing: false });
+		list = LOADED;
 	});
 
 	it("opens the reading panel for the id in ?email= on load, then drops the param", async () => {
@@ -86,5 +88,36 @@ describe("EmailListRoute — ?email= deep-link auto-select (issue #563)", () => 
 
 		expect(screen.queryByTestId("email-panel")).not.toBeInTheDocument();
 		expect(useUIStore.getState().selectedEmailId).toBeNull();
+	});
+});
+
+describe("EmailListRoute — failed loads and keys", () => {
+	beforeEach(() => {
+		useUIStore.setState({ selectedEmailId: null, isComposing: false });
+		list = LOADED;
+	});
+
+	it("never calls the inbox empty when it couldn't load", () => {
+		list = { data: undefined, isFetching: false, isError: true };
+		renderEmailList("/mailbox/mb1/emails/inbox");
+		expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load");
+		expect(screen.queryByText("Your inbox is empty")).toBeNull();
+		expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+	});
+
+	it("keeps the mail it has when a refresh fails", () => {
+		list = { ...LOADED, isError: true };
+		renderEmailList("/mailbox/mb1/emails/inbox");
+		expect(screen.getByRole("alert")).toHaveTextContent("Couldn't refresh");
+		expect(screen.getByText("Test email")).toBeInTheDocument();
+	});
+
+	it("opens and closes a message from the keyboard", async () => {
+		const user = userEvent.setup();
+		renderEmailList("/mailbox/mb1/emails/inbox");
+		await user.keyboard("j{Enter}");
+		expect(screen.getByTestId("email-panel")).toHaveTextContent("e1");
+		await user.keyboard("{Escape}");
+		expect(screen.queryByTestId("email-panel")).toBeNull();
 	});
 });

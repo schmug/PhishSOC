@@ -529,35 +529,34 @@ export default function SettingsRoute() {
 	}
 
 	return (
-		<div className="max-w-2xl px-4 py-4 md:px-8 md:py-6 h-full overflow-y-auto">
-			<h1 className="pp-serif text-ink mb-2">Settings</h1>
-			<p className="text-xs text-ink-3 mb-6">
-				Per-mailbox overrides. Fields marked{" "}
-				<Badge variant="secondary">Inherited from domain</Badge> or{" "}
-				<Badge variant="secondary">Inherited from org</Badge> use the closest
-				tier above — manage those at{" "}
+		<div className="max-w-3xl px-4 pt-3 pb-10 md:px-10 md:py-8 h-full overflow-y-auto">
+			<h1 className="pp-title mb-2">Settings</h1>
+			<p className="mb-2 text-[14px] text-ink-3">
+				What you change here applies to this mailbox only. Everything marked{" "}
+				<Badge variant="secondary">Inherited</Badge> follows{" "}
 				{domainName ? (
 					<>
-						<Link to={`/domains/${domainName}/settings`} className="underline">
-							/domains/{domainName}/settings
-						</Link>
-						{" "}or{" "}
+						the <Link to={`/domains/${domainName}/settings`} className="underline">{domainName}</Link>{" "}
+						settings or{" "}
 					</>
 				) : null}
-				<Link to="/settings" className="underline">/settings</Link>.
-				Editing a field here promotes it to an override that wins for this
-				mailbox. Security and <code>intel.hub</code> overrides replace the
-				entire upstream block whole (no deep-merge across tiers) — with one
-				carve-out: <code>allowlist_senders</code> and{" "}
-				<code>allowlist_domains</code> extend the org allowlists rather than
-				replacing them (deduped, lowercased, org entries first) so a
-				per-mailbox entry adds to the org list instead of shadowing it.
+				the <Link to="/settings" className="underline">settings for all mailboxes</Link>.
 			</p>
+			<details className="mb-6 text-[13px] text-ink-3">
+				<summary className="flex min-h-11 w-fit cursor-pointer items-center underline decoration-dotted md:min-h-0">
+					How overrides combine
+				</summary>
+				<p className="mt-2">
+					Security and <code>intel.hub</code> overrides replace the whole upstream block. The
+					exceptions are <code>allowlist_senders</code> and <code>allowlist_domains</code>, which add
+					to the upstream lists instead of replacing them.
+				</p>
+			</details>
 
 			<div className="space-y-6">
 				{/* Account — strictly per-mailbox, no inheritance. */}
-				<div className="pp-card p-5">
-					<div className="text-sm font-medium text-ink mb-4">Account</div>
+				<div className="pp-card p-4 md:p-5">
+					<div className="text-[15px] font-semibold text-ink mb-4">Account</div>
 					<div className="space-y-3">
 						<Input
 							label="Display Name"
@@ -571,7 +570,7 @@ export default function SettingsRoute() {
 							onCheckedChange={setHideFromAllInboxes}
 							data-testid="hide-from-all-inboxes-toggle"
 						/>
-						<p className="text-xs text-ink-3">
+						<p className="text-[13px] text-ink-3">
 							Leave this mailbox out of the merged All inboxes view. You can still
 							open it here and send from it.
 						</p>
@@ -592,7 +591,7 @@ export default function SettingsRoute() {
 				<PushCard mailboxId={mailboxId ?? ""} />
 
 				{/* Agent System Prompt */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="flex items-center justify-between mb-4">
 						<div className="flex items-center gap-2">
 							<RobotIcon size={16} weight="duotone" className="text-ink-3" />
@@ -611,7 +610,7 @@ export default function SettingsRoute() {
 							</Button>
 						)}
 					</div>
-					<p className="text-xs text-ink-3 mb-3">
+					<p className="text-[13px] text-ink-3 mb-3">
 						{promptOverride
 							? "This mailbox uses a custom prompt — overrides the inherited value."
 							: `Inheriting the ${sourceFor("agentSystemPrompt") === "domain" ? "domain" : "org"} prompt. Type below to create an override.`}
@@ -629,7 +628,7 @@ export default function SettingsRoute() {
 				</div>
 
 				{/* Behavior */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="flex items-center justify-between mb-4">
 						<div className="flex items-center gap-2">
 							<span className="text-sm font-medium text-ink">Behavior</span>
@@ -645,14 +644,14 @@ export default function SettingsRoute() {
 									<button
 										type="button"
 										onClick={resetAutoDraft}
-										className="text-xs text-ink-3 underline hover:text-ink"
+										className="text-[13px] text-ink-3 underline hover:text-ink"
 										data-testid="reset-autodraft"
 									>
 										Reset
 									</button>
 								)}
 							</span>
-							<span className="text-xs text-ink-3 mt-1 max-w-md">
+							<span className="text-[13px] text-ink-3 mt-1 max-w-md">
 								Generate a draft reply automatically when new mail arrives.
 								Drafts are never sent without explicit confirmation.
 							</span>
@@ -681,7 +680,7 @@ export default function SettingsRoute() {
 								<button
 									type="button"
 									onClick={resetModel}
-									className="text-xs text-ink-3 underline hover:text-ink"
+									className="text-[13px] text-ink-3 underline hover:text-ink"
 									data-testid="reset-model"
 								>
 									Reset to inherited
@@ -695,7 +694,7 @@ export default function SettingsRoute() {
 								setModelChoice(e.target.value);
 								setModelOverride(true);
 							}}
-							className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+							className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 						>
 							{availableModels.map((m) => (
 								<option key={m} value={m}>{m}</option>
@@ -711,10 +710,10 @@ export default function SettingsRoute() {
 									setCustomModel(e.target.value);
 									setModelOverride(true);
 								}}
-								className="mt-2 w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
+								className="mt-2 w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-accent"
 							/>
 						)}
-						<p className="text-xs text-ink-3 mt-2">
+						<p className="text-[13px] text-ink-3 mt-2">
 							Used for chat and auto-draft. Custom values must start with{" "}
 							<code className="pp-mono">@cf/</code>.
 						</p>
@@ -724,9 +723,9 @@ export default function SettingsRoute() {
 				{/* Detection models — per-mailbox override for the three security
 				    AI surfaces (#151 PR A). Chain is mailbox > org > default;
 				    domain tier excluded (same risk without UI guardrails). */}
-				<div className="pp-card p-5">
-					<div className="text-sm font-medium text-ink mb-2">Detection models</div>
-					<p className="text-xs text-ink-3 mb-4">
+				<div className="pp-card p-4 md:p-5">
+					<div className="text-[15px] font-semibold text-ink mb-2">Detection models</div>
+					<p className="text-[13px] text-ink-3 mb-4">
 						Override the AI models the security pipeline uses for this mailbox.
 						Inherits from the org when not set. Only pre-vetted models are
 						offered — switching to an untested model can significantly degrade
@@ -797,7 +796,7 @@ export default function SettingsRoute() {
 									This affects detection.
 								</p>
 								{pendingSecurityModel.field === "injectionScannerModel" && (
-									<p className="font-medium text-amber-700 dark:text-amber-400">
+									<p className="font-medium text-suspect">
 										This is a security-critical model. Operators have downgraded detection
 										by 60%+ when overriding without testing.
 									</p>
@@ -840,7 +839,7 @@ export default function SettingsRoute() {
 				{/* Security — block-level inheritance. Override carries the WHOLE
 				    security object (incl. allowlists). v1 has no extend-merge for
 				    arrays; tracked as #149. */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="flex items-center justify-between mb-3">
 						<span className="text-sm font-medium text-ink inline-flex items-center gap-2">
 							Security
@@ -850,7 +849,7 @@ export default function SettingsRoute() {
 							<button
 								type="button"
 								onClick={resetSecurity}
-								className="text-xs text-ink-3 underline hover:text-ink"
+								className="text-[13px] text-ink-3 underline hover:text-ink"
 								data-testid="reset-security"
 							>
 								Reset to inherited
@@ -858,7 +857,7 @@ export default function SettingsRoute() {
 						)}
 					</div>
 					{!securityOverride && (
-						<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-xs text-ink-3">
+						<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-[13px] text-ink-3">
 							Inheriting the {sourceFor("security") === "domain" ? "domain" : "org-wide"} security
 							block. Editing below promotes this mailbox to an override that{" "}
 							<strong>replaces the entire upstream security block</strong> —
@@ -877,12 +876,12 @@ export default function SettingsRoute() {
 				</div>
 
 				{/* Sender blocklist — owned by /blocklist endpoints, not this form. */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<BlockedSendersPanel tier="mailbox" mailboxId={mailboxId!} />
 				</div>
 
 				{/* Threat-intel hub (#97) — block-level inheritance. */}
-				<div className="pp-card p-5">
+				<div className="pp-card p-4 md:p-5">
 					<div className="flex items-center justify-between mb-3">
 						<span className="text-sm font-medium text-ink inline-flex items-center gap-2">
 							Threat-intel hub
@@ -901,7 +900,7 @@ export default function SettingsRoute() {
 							<button
 								type="button"
 								onClick={resetHub}
-								className="text-xs text-ink-3 underline hover:text-ink"
+								className="text-[13px] text-ink-3 underline hover:text-ink"
 								data-testid="reset-hub"
 							>
 								Reset to inherited
@@ -909,7 +908,7 @@ export default function SettingsRoute() {
 						)}
 					</div>
 					{!hubOverride && (
-						<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-xs text-ink-3">
+						<div className="rounded-md border border-line bg-paper-2 px-3 py-2 mb-3 text-[13px] text-ink-3">
 							Inheriting the {sourceFor("intel") === "domain" ? "domain" : "org-wide"} hub config.
 							Editing below creates a per-mailbox hub that replaces the
 							upstream config whole.
@@ -927,9 +926,9 @@ export default function SettingsRoute() {
 				</div>
 
 				{/* Attachment scanner (yaramail sidecar, #258 / #256) */}
-				<div className="pp-card p-5">
-					<div className="text-sm font-medium text-ink mb-2">Attachment scanner</div>
-					<p className="text-xs text-ink-3 mb-4">
+				<div className="pp-card p-4 md:p-5">
+					<div className="text-[15px] font-semibold text-ink mb-2">Attachment scanner</div>
+					<p className="text-[13px] text-ink-3 mb-4">
 						Optional async attachment-scanning sidecar (yaramail). When enabled,
 						attachments are forwarded to the configured sidecar endpoint for
 						deep content inspection. Disabled by default — only enable when you
@@ -954,7 +953,7 @@ export default function SettingsRoute() {
 									value={yaraScannerEndpointUrl}
 									onChange={(e) => setYaraScannerEndpointUrl(e.target.value)}
 								/>
-								<p className="text-xs text-ink-3 mt-2">
+								<p className="text-[13px] text-ink-3 mt-2">
 									URL of the yaramail sidecar container's HTTP scan endpoint.
 									Must be reachable from the Worker runtime. No format validation
 									beyond <code className="pp-mono">type="url"</code> — the server
@@ -989,9 +988,9 @@ export default function SettingsRoute() {
 
 				{/* Access / Members — per-mailbox ACL panel (#291). Not part of the
 				    settings-tier save; managed via separate ACL endpoints. */}
-				<div className="pp-card p-5">
-					<div className="text-sm font-medium text-ink mb-4">Access</div>
-					<p className="text-xs text-ink-3 mb-4">
+				<div className="pp-card p-4 md:p-5">
+					<div className="text-[15px] font-semibold text-ink mb-4">Access</div>
+					<p className="text-[13px] text-ink-3 mb-4">
 						Manage who can access this mailbox. Lock it down to restrict access to
 						specific members; unscoped mailboxes are visible to everyone admitted
 						by Cloudflare Access.
@@ -1053,19 +1052,19 @@ function SecurityModelDropdown({
 					<button
 						type="button"
 						onClick={onReset}
-						className="text-xs text-ink-3 underline hover:text-ink"
+						className="text-[13px] text-ink-3 underline hover:text-ink"
 						data-testid={`reset-${fieldName}`}
 					>
 						Reset to inherited
 					</button>
 				)}
 			</div>
-			<p className="text-xs text-ink-3 mb-2">{description}</p>
+			<p className="text-[13px] text-ink-3 mb-2">{description}</p>
 			<select
 				id={`${fieldName}-select`}
 				value={displayValue}
 				onChange={(e) => onChange(e.target.value)}
-				className="w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+				className="w-full h-11 md:h-10 rounded-md border border-line bg-paper-2 px-3 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent"
 			>
 				{SECURITY_MODELS.map((m) => (
 					<option key={m} value={m}>{m}</option>

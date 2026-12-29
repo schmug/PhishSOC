@@ -2,10 +2,10 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
-import { Button, Tooltip } from "@cloudflare/kumo";
 import { ShieldWarningIcon } from "@phosphor-icons/react";
 import { useNavigate } from "react-router";
 import { useState } from "react";
+import ToolButton from "~/components/email-panel/ToolButton";
 import { useFeedback } from "~/lib/feedback";
 
 /**
@@ -16,9 +16,11 @@ import { useFeedback } from "~/lib/feedback";
 export default function ReportPhishButton({
 	mailboxId,
 	emailId,
+	labelled,
 }: {
 	mailboxId?: string;
 	emailId: string;
+	labelled?: boolean;
 }) {
 	const navigate = useNavigate();
 	const feedback = useFeedback();
@@ -48,16 +50,13 @@ export default function ReportPhishButton({
 	};
 
 	return (
-		<Tooltip content="Report as phish" side="bottom" asChild>
-			<Button
-				variant="ghost"
-				shape="square"
-				size="sm"
-				icon={<ShieldWarningIcon size={18} />}
-				onClick={handle}
-				loading={pending}
-				aria-label="Report as phish"
-			/>
-		</Tooltip>
+		<ToolButton
+			inSheet
+			labelled={labelled}
+			label="Report as phish"
+			icon={<ShieldWarningIcon size={18} />}
+			onClick={handle}
+			loading={pending}
+		/>
 	);
 }

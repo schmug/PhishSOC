@@ -62,7 +62,7 @@ describe("DashboardRoute", () => {
 		renderDashboard();
 		// The kumo Loader doesn't expose role=progressbar reliably, so assert by
 		// the presence of the header copy + absence of the KPI labels.
-		expect(screen.getByText(/good morning/i)).toBeInTheDocument();
+		expect(screen.getByText(/good (morning|afternoon|evening)/i)).toBeInTheDocument();
 		expect(screen.queryByText(/threats blocked · 24h/i)).not.toBeInTheDocument();
 	});
 

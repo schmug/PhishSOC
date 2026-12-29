@@ -8,17 +8,19 @@
 
 import { Button, Tooltip } from "@cloudflare/kumo";
 import {
+	ArchiveIcon,
 	ArrowBendUpLeftIcon,
 	EnvelopeOpenIcon,
 	EnvelopeSimpleIcon,
-	ShieldIcon,
 	ShieldWarningIcon,
 	StarIcon,
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { formatListDate } from "shared/dates";
+import SenderAvatar from "~/components/SenderAvatar";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { verdictActionToPill } from "~/components/phishsoc/verdict";
+import { SWIPE_COMMIT, useSwipe } from "~/hooks/useSwipe";
 import { formatParticipants, getSnippetText } from "~/lib/utils";
 import { parseVerdict, type Email } from "~/types";
 
@@ -26,12 +28,7 @@ function EmailVerdictPill({ email }: { email: Pick<Email, "security_verdict"> })
 	const verdict = parseVerdict(email.security_verdict);
 	const pill = verdictActionToPill(verdict?.action, verdict?.scan_failed);
 	if (!pill || !verdict) return null;
-	const icon =
-		pill.tone === "danger" ? (
-			<ShieldWarningIcon size={12} weight="fill" />
-		) : (
-			<ShieldIcon size={12} weight="bold" />
-		);
+	const icon = <ShieldWarningIcon size={12} weight="fill" />;
 	return (
 		<VerdictPill tone={pill.tone} icon={icon} title={verdict.explanation}>
 			{pill.label}
@@ -50,133 +47,211 @@ export function hasUnread(email: Email): boolean {
 export interface EmailListRowProps {
 	email: Email;
 	isSelected: boolean;
-	/** Tighter padding while the reading pane is open (md+). */
-	compact: boolean;
 	/** Unified inbox only: owning mailbox address rendered as a chip. */
 	mailboxLabel?: string;
 	onOpen: () => void;
 	onToggleStar: () => void;
 	onToggleRead: () => void;
 	onDelete: () => void;
+	/** Omitted where archiving makes no sense (Archive itself, Drafts). */
+	onArchive?: () => void;
 }
 
 export default function EmailListRow({
 	email,
 	isSelected,
-	compact,
 	mailboxLabel,
 	onOpen,
 	onToggleStar,
 	onToggleRead,
 	onDelete,
+	onArchive,
 }: EmailListRowProps) {
 	const snippet = getSnippetText(email.snippet);
 	const unread = hasUnread(email);
+	const { dx, handlers } = useSwipe({ onRight: onArchive, onLeft: onToggleRead });
+	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action);
+	// The list shows short names, which is how spoofed senders hide. When one
+	// address wrote the whole conversation there is room for its domain too.
+	const domain =
+		!email.participants || !email.participants.includes(",") ? email.sender.split("@")[1] : undefined;
+	const hasMeta =
+		!!mailboxLabel || !!email.has_draft || !!email.needs_reply || !!flagged;
+
 	return (
+		<div className="relative overflow-hidden border-b border-line" {...handlers}>
+			{dx !== 0 && <SwipeHint dx={dx} read={!unread} />}
 		<div
 			role="button"
+			data-row
 			tabIndex={0}
+			aria-current={isSelected || undefined}
+			style={dx ? { transform: `translateX(${dx}px)` } : undefined}
 			onClick={onOpen}
 			onKeyDown={(e) => {
+				if (e.target !== e.currentTarget) return;
 				if (e.key === "Enter" || e.key === " ") {
 					e.preventDefault();
 					onOpen();
 				}
 			}}
-			className={`group flex items-center gap-3 w-full text-left cursor-pointer transition-colors border-b border-line px-4 py-2.5 md:px-6 md:py-3 ${
-				compact ? "md:px-4 md:py-2.5" : ""
-			} ${isSelected ? "bg-paper-3" : "hover:bg-paper-2"}`}
+			className={`group relative flex w-full touch-pan-y cursor-pointer select-none items-start gap-3 py-3 pl-4 pr-3 text-left transition-colors focus-visible:-outline-offset-2 @3xl:items-center @3xl:py-2 @3xl:pl-5 ${
+				isSelected ? "bg-paper-3" : unread ? "bg-raised hover:bg-paper-2" : "bg-paper hover:bg-paper-2"
+			}`}
 		>
-			{/* Unread dot */}
-			<div className="w-2.5 shrink-0 flex justify-center">
-				{unread && <div className="h-2 w-2 rounded-full bg-accent" />}
-			</div>
+			{unread && (
+				<span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" />
+			)}
+			<SenderAvatar sender={email.sender} flagged={flagged?.tone} />
 
-			{/* Star */}
-			<button
-				type="button"
-				className="shrink-0 p-0.5 bg-transparent border-0 cursor-pointer"
-				aria-label={email.starred ? "Unstar message" : "Star message"}
-				onClick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					onToggleStar();
-				}}
-			>
-				<StarIcon
-					size={16}
-					weight={email.starred ? "fill" : "regular"}
-					className={email.starred ? "text-suspect" : "text-ink-3 hover:text-suspect"}
-				/>
-			</button>
-
-			{/* Content */}
-			<div className="min-w-0 flex-1">
-				<div className="flex items-center gap-2">
-					<span className={`truncate text-sm ${unread ? "font-semibold text-ink" : "text-ink"}`}>
+			{/* Narrow: name and time, subject, preview, labels. Wide: one line. */}
+			<div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3 @3xl:grid-cols-[232px_minmax(0,1fr)_auto_auto] @3xl:items-center">
+				<div className="flex min-w-0 items-baseline gap-1.5 text-[15px] @3xl:text-[14px]">
+					<span
+						className={`truncate text-ink ${domain ? "shrink-0 max-w-[75%]" : ""} ${unread ? "font-semibold" : ""}`}
+					>
 						{formatParticipants(email)}
 					</span>
+					{domain && (
+						<span className="min-w-0 truncate text-[13px] text-ink-3">@{domain}</span>
+					)}
 					{(email.thread_count ?? 1) > 1 && (
-						<span className="shrink-0 text-xs text-ink-3 bg-paper-3 rounded-full px-1.5 py-0.5 font-medium">
+						<span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
 							{email.thread_count}
 						</span>
 					)}
-					{mailboxLabel && (
-						<span
-							data-testid="row-mailbox"
-							title={mailboxLabel}
-							className="shrink min-w-0 max-w-[40%] truncate text-xs text-ink-3 border border-line rounded-full px-1.5 py-0.5"
+				</div>
+				<span
+					className={`shrink-0 self-baseline text-right text-[12px] tabular-nums @3xl:order-3 @3xl:col-start-4 @3xl:w-[62px] @3xl:self-center ${unread ? "font-medium text-accent" : "text-ink-3"}`}
+				>
+					{formatListDate(email.date)}
+				</span>
+				<div className="col-span-2 flex items-end gap-1 @3xl:order-1 @3xl:col-span-1 @3xl:items-center">
+					<div className="min-w-0 flex-1 text-[14px] leading-[1.4] @3xl:flex @3xl:gap-2">
+						<div
+							className={`truncate @3xl:shrink-0 @3xl:max-w-[70%] ${unread ? "font-medium text-ink" : "text-ink-2"}`}
 						>
-							{mailboxLabel}
-						</span>
-					)}
-					{email.has_draft && <span className="shrink-0 text-xs text-danger font-medium">Draft</span>}
-					{email.needs_reply && !email.has_draft && (
-						<Tooltip content="Needs reply" asChild>
-							<span className="shrink-0 text-suspect">
-								<ArrowBendUpLeftIcon size={14} weight="bold" />
-							</span>
-						</Tooltip>
-					)}
-					<EmailVerdictPill email={email} />
-					<span className="text-sm text-ink-3 shrink-0 ml-auto">{formatListDate(email.date)}</span>
-				</div>
-				<div className="truncate text-sm mt-0.5">
-					<span className={unread ? "font-medium text-ink" : "text-ink-3"}>{email.subject}</span>
-					{snippet && <span className="text-ink-3 font-normal"> &mdash; {snippet}</span>}
-				</div>
-			</div>
-
-			{/* Hover actions */}
-			<div className="hidden group-hover:flex items-center shrink-0">
-				<Tooltip content={email.read ? "Mark unread" : "Mark read"} asChild>
-					<Button
-						variant="ghost"
-						shape="square"
-						size="sm"
-						icon={email.read ? <EnvelopeSimpleIcon size={14} /> : <EnvelopeOpenIcon size={14} />}
-						onClick={(e) => {
-							e.stopPropagation();
-							onToggleRead();
-						}}
-						aria-label={email.read ? "Mark unread" : "Mark read"}
-					/>
-				</Tooltip>
-				<Tooltip content="Delete" asChild>
-					<Button
-						variant="ghost"
-						shape="square"
-						size="sm"
-						icon={<TrashIcon size={14} />}
+							{email.subject}
+						</div>
+						{snippet && <div className="min-w-0 truncate text-ink-3">{snippet}</div>}
+					</div>
+					<button
+						type="button"
+						className="-my-2 -mr-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent @3xl:order-first @3xl:my-0 @3xl:mr-1 @3xl:h-8 @3xl:w-8"
+						aria-label={email.starred ? "Unstar message" : "Star message"}
 						onClick={(e) => {
 							e.preventDefault();
 							e.stopPropagation();
-							onDelete();
+							onToggleStar();
 						}}
-						aria-label="Delete"
-					/>
-				</Tooltip>
+					>
+						<StarIcon
+							size={18}
+							weight={email.starred ? "fill" : "regular"}
+							className={email.starred ? "text-suspect" : "text-ink-4 hover:text-suspect"}
+						/>
+					</button>
+				</div>
+				{hasMeta && (
+					<div className="col-span-2 mt-1.5 flex min-w-0 items-center gap-2 @3xl:order-2 @3xl:col-span-1 @3xl:col-start-3 @3xl:mt-0 @3xl:max-w-[340px]">
+						<EmailVerdictPill email={email} />
+						{email.has_draft && (
+							<span className="shrink-0 text-[12px] font-medium text-accent">Draft</span>
+						)}
+						{email.needs_reply && !email.has_draft && (
+							<span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ink-2">
+								<ArrowBendUpLeftIcon size={13} weight="bold" className="text-accent" />
+								Needs reply
+							</span>
+						)}
+						{mailboxLabel && (
+							<span
+								data-testid="row-mailbox"
+								title={mailboxLabel}
+								className="min-w-0 truncate text-[12px] text-ink-3"
+							>
+								{mailboxLabel}
+							</span>
+						)}
+					</div>
+				)}
 			</div>
+
+			{/* Row actions for a mouse or keyboard. Touch uses the open message. */}
+			<div className="absolute right-2 top-1/2 hidden @3xl:right-[84px] -translate-y-1/2 items-center gap-0.5 rounded-md border border-line bg-raised p-0.5 shadow-[var(--shadow-2)] group-hover:flex group-focus-within:pointer-fine:flex">
+				{onArchive && (
+					<RowAction label="Archive" icon={<ArchiveIcon size={16} />} onClick={onArchive} />
+				)}
+				<RowAction
+					label={email.read ? "Mark unread" : "Mark read"}
+					icon={email.read ? <EnvelopeSimpleIcon size={16} /> : <EnvelopeOpenIcon size={16} />}
+					onClick={onToggleRead}
+				/>
+				<RowAction label="Delete" icon={<TrashIcon size={16} />} onClick={onDelete} />
+			</div>
+		</div>
+		</div>
+	);
+}
+
+/** What letting go would do, on the strip the row uncovers. */
+function SwipeHint({ dx, read }: { dx: number; read: boolean }) {
+	const armed = Math.abs(dx) >= SWIPE_COMMIT;
+	const right = dx > 0;
+	const Icon = right ? ArchiveIcon : read ? EnvelopeSimpleIcon : EnvelopeOpenIcon;
+	return (
+		<div
+			aria-hidden
+			className={`absolute inset-0 flex items-center gap-2 px-6 text-[14px] font-medium transition-colors ${
+				right ? "" : "flex-row-reverse"
+			} ${armed ? "bg-accent-fill text-white" : "bg-paper-3 text-ink-2"}`}
+		>
+			<Icon size={22} />
+			{right ? "Archive" : read ? "Unread" : "Read"}
+		</div>
+	);
+}
+
+function RowAction({
+	label,
+	icon,
+	onClick,
+}: { label: string; icon: React.ReactNode; onClick: () => void }) {
+	return (
+		<Tooltip content={label} asChild>
+			<Button
+				variant="ghost"
+				shape="square"
+				size="sm"
+				icon={icon}
+				onClick={(e) => {
+					e.preventDefault();
+					e.stopPropagation();
+					onClick();
+				}}
+				aria-label={label}
+			/>
+		</Tooltip>
+	);
+}
+
+/** Placeholder rows while the first page loads. */
+export function EmailListSkeleton() {
+	return (
+		<div className="animate-pulse">
+			{Array.from({ length: 8 }).map((_, i) => (
+				<div key={i} className="flex items-start gap-3 border-b border-line px-4 py-3.5">
+					<div className="h-10 w-10 shrink-0 rounded-full bg-paper-3" />
+					<div className="flex-1 space-y-2.5 pt-0.5">
+						<div className="flex justify-between gap-6">
+							<div className="h-3 w-32 rounded bg-paper-3" />
+							<div className="h-3 w-12 rounded bg-paper-3" />
+						</div>
+						<div className="h-3 w-4/5 rounded bg-paper-3" />
+						<div className="h-3 w-3/5 rounded bg-paper-2" />
+					</div>
+				</div>
+			))}
 		</div>
 	);
 }

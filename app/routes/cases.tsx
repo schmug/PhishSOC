@@ -102,13 +102,13 @@ export default function CasesRoute() {
 	}, [allCases]);
 
 	return (
-		<div className="px-6 md:px-10 py-8 max-w-[1280px]">
-			<div className="flex items-start gap-6 mb-6">
+		<div className="pp-page">
+			<div className="flex items-start justify-between gap-4 mb-5">
 				<div className="flex-1 min-w-0">
-					<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
+					<div className="pp-eyebrow mb-1">
 						Triage
 					</div>
-					<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
+					<h1 className="pp-title mb-2">
 						Cases
 					</h1>
 					<p className="text-[13px] text-ink-3 max-w-xl">
@@ -119,7 +119,7 @@ export default function CasesRoute() {
 				<button
 					type="button"
 					onClick={() => setCreateOpen(true)}
-					className="inline-flex items-center gap-1.5 rounded-md bg-paper border border-line px-3 py-1.5 text-[13px] text-ink hover:bg-paper-2 transition-colors"
+					className="inline-flex h-11 md:h-9 shrink-0 items-center gap-1.5 rounded-md bg-raised border border-line px-3.5 text-[13px] font-medium text-ink hover:bg-paper-2 transition-colors"
 				>
 					<PlusIcon size={14} />
 					Manual case
@@ -135,7 +135,7 @@ export default function CasesRoute() {
 
 			{/* Filter bar — segmented status tabs. */}
 			<div
-				className="flex items-center gap-1 mb-5 border-b border-line"
+				className="pp-scroll-x flex items-center gap-1 mb-4 border-b border-line max-md:-mx-4 max-md:px-2"
 				role="tablist"
 				aria-label="Filter cases by status"
 				onKeyDown={(e) => {
@@ -167,16 +167,16 @@ export default function CasesRoute() {
 							aria-controls="cases-tab-panel"
 							tabIndex={active ? 0 : -1}
 							onClick={() => setTab(t.id)}
-							className={`relative px-3 py-2 text-[13px] transition-colors ${
+							className={`relative h-11 md:h-9 shrink-0 whitespace-nowrap px-3 text-[14px] md:text-[13px] transition-colors ${
 								active ? "text-ink" : "text-ink-3 hover:text-ink-2"
 							}`}
 						>
 							{t.label}{" "}
-							<span className="pp-mono text-[11px] text-ink-3 ml-0.5">
+							<span className="pp-mono text-[13px] text-ink-3 ml-0.5">
 								{counts[t.id] ?? 0}
 							</span>
 							{active && (
-								<span className="absolute left-2 right-2 -bottom-px h-[2px] bg-accent" />
+								<span className="absolute left-2 right-2 bottom-0 h-[2px] bg-accent" />
 							)}
 						</button>
 					);
@@ -202,7 +202,7 @@ export default function CasesRoute() {
 						{/* Desktop: 5-column grid table. */}
 						<div className="hidden md:block pp-card overflow-hidden">
 							{/* Header row */}
-							<div className="grid grid-cols-[140px_1fr_120px_110px_60px] items-center gap-4 px-4 py-2.5 border-b border-line bg-paper-2 text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
+							<div className="grid grid-cols-[140px_1fr_120px_110px_60px] items-center gap-4 px-4 py-2.5 border-b border-line bg-paper-2/60 text-[13px] text-ink-3">
 								<span>Case</span>
 								<span>Subject</span>
 								<span>Status</span>
@@ -225,7 +225,7 @@ export default function CasesRoute() {
 											<VerdictPill tone={statusTone(c.status)}>
 												{statusLabel(c.status)}
 											</VerdictPill>
-											<span className="pp-mono text-[12px] text-ink-3">
+											<span className="pp-mono text-[13px] text-ink-3">
 												{relativeAge(c.created_at)}
 											</span>
 											<CaretRightIcon
@@ -245,13 +245,13 @@ export default function CasesRoute() {
 								<li key={c.id}>
 									<Link
 										to={`/mailbox/${encodeURIComponent(mailboxId ?? "")}/cases/${encodeURIComponent(c.id)}`}
-										className="pp-card flex items-start gap-3 p-3 hover:bg-paper-2 transition-colors"
+										className="pp-card flex items-start gap-3 p-4 hover:bg-paper-2 transition-colors"
 									>
 										<div className="flex-1 min-w-0">
-											<div className="text-[14px] text-ink truncate mb-1">
+											<div className="text-[15px] font-medium leading-snug text-ink line-clamp-2 mb-2">
 												{c.title}
 											</div>
-											<div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-3">
+											<div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
 												<VerdictPill tone={statusTone(c.status)}>
 													{statusLabel(c.status)}
 												</VerdictPill>

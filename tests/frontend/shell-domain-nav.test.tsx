@@ -165,7 +165,7 @@ describe("Shell domain-scoped sidebar (#139)", () => {
 		expect(container.textContent ?? "").not.toContain("undefined");
 
 		// Org-level nav still shows.
-		expect(screen.getByRole("link", { name: /org overview/i })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: /^overview/i })).toBeInTheDocument();
 		// Sidebar `Domains` entry. After #184 the breadcrumb also adds a
 		// `Domains` link on `/domains/:domain`, so `getAllByRole` returns
 		// both — at least one must be present.

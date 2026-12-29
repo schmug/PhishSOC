@@ -61,7 +61,7 @@ export default function AgentPanelSlot({ rightPanel }: AgentPanelSlotProps) {
 					id="agent-panel"
 					aria-label="Agent panel"
 					aria-modal="true"
-					className="fixed inset-y-0 right-0 z-50 flex w-[min(420px,90vw)] flex-col border-l border-line bg-paper shadow-xl outline-none transition-transform data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full"
+					className="fixed inset-y-0 right-0 z-50 flex w-full sm:w-[420px] flex-col border-l border-line bg-paper shadow-xl pp-safe-b outline-none transition-transform data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full"
 				>
 					{/* Floating close button rather than a header bar — AgentSidebar
 					    already renders its own Agent/MCP tab bar at the top, and a
@@ -70,9 +70,9 @@ export default function AgentPanelSlot({ rightPanel }: AgentPanelSlotProps) {
 					    the tabs. */}
 					<BaseDialog.Close
 						aria-label="Close agent panel"
-						className="absolute top-1.5 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors bg-transparent border-0 cursor-pointer"
+						className="absolute top-0.5 right-1 z-10 flex h-10 w-10 items-center justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors bg-transparent border-0 cursor-pointer"
 					>
-						<XIcon size={14} weight="bold" />
+						<XIcon size={18} />
 					</BaseDialog.Close>
 					<div className="flex-1 min-h-0 overflow-hidden">{rightPanel}</div>
 				</BaseDialog.Popup>

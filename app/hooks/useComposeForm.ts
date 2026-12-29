@@ -17,6 +17,7 @@ import {
 import { useDeleteEmail, useForwardEmail, useReplyToEmail, useSaveDraft, useSendEmail } from "~/queries/emails";
 import { useMailbox } from "~/queries/mailboxes";
 import { useUIStore } from "~/hooks/useUIStore";
+import { readUnsent, unsentKey, type UnsentFields, writeUnsent } from "~/lib/unsent";
 import api from "~/services/api";
 import { requestStepUpConfirmation, StepUpNoPasskeyError } from "~/lib/step-up-confirm";
 import { requiredRiskMessage, serverRequiredRisk } from "~/lib/send-risk-preview";
@@ -37,13 +38,13 @@ function appendUniqueAddress(
 	addresses.push(trimmed);
 }
 
-interface ComposeFormFields {
-	to: string;
-	cc: string;
-	bcc: string;
-	showCcBcc: boolean;
-	subject: string;
-	body: string;
+type ComposeFormFields = UnsentFields;
+
+/** What the person would miss if it were lost. The editor rewrites markup and
+ *  spacing when it loads a message, so neither counts. */
+function fingerprint(f: ComposeFormFields): string {
+	const text = htmlToPlainText(f.body).replace(/\s+/g, "");
+	return JSON.stringify([f.to, f.cc, f.bcc, f.subject, text]);
 }
 
 const EMPTY_FIELDS: ComposeFormFields = {
@@ -165,9 +166,14 @@ function buildInitialComposeFields(
 	};
 }
 
-export function useComposeForm(mailboxId?: string, _folder?: string) {
+export function useComposeForm(
+	mailboxId?: string,
+	_folder?: string,
+	/** Keep typed text in this tab until it is sent, saved or discarded. */
+	{ keepUnsent = false }: { keepUnsent?: boolean } = {},
+) {
 	const feedback = useFeedback();
-	const { composeOptions, closePanel, closeCompose } = useUIStore();
+	const { composeOptions, closePanel, closeCompose, startCompose } = useUIStore();
 	const { data: currentMailbox } = useMailbox(mailboxId);
 	const sendEmailMutation = useSendEmail();
 	const saveDraftMutation = useSaveDraft();
@@ -196,6 +202,10 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 	const lastPreflightRecipientsRef = useRef("");
 	const preflightSeqRef = useRef(0);
 	const isDraftEdit = !!composeOptions.draftEmail;
+	/** Saving replaces the stored draft, so a second save must name the new one. */
+	const savedDraftIdRef = useRef<string | null>(null);
+	/** The untouched form, the slot it belongs to, and whether it was edited here. */
+	const unsentRef = useRef({ key: "", baseline: "", loaded: "", isLoaded: false, edited: false });
 
 	const formTitle = useMemo(() => {
 		if (isDraftEdit) return "Edit Draft";
@@ -213,17 +223,27 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 			currentMailbox?.email,
 			sigBlock,
 		);
+		const key = unsentKey(composeOptions);
+		const fields = (keepUnsent && readUnsent(key)) || initialFields;
+		unsentRef.current = {
+			key,
+			baseline: fingerprint(initialFields),
+			loaded: fingerprint(fields),
+			isLoaded: false,
+			edited: false,
+		};
+		savedDraftIdRef.current = null;
 		setError(null);
-		setTo(initialFields.to);
-		setCc(initialFields.cc);
-		setBcc(initialFields.bcc);
-		setShowCcBcc(initialFields.showCcBcc);
-		setSubject(initialFields.subject);
-		setBody(initialFields.body);
+		setTo(fields.to);
+		setCc(fields.cc);
+		setBcc(fields.bcc);
+		setShowCcBcc(fields.showCcBcc);
+		setSubject(fields.subject);
+		setBody(fields.body);
 		lastInitRef.current = { sig: sigBlock, body: initialFields.body };
 		setPreflight(null);
 		setConfirmPhrase("");
-	}, [composeOptions, currentMailbox?.email, sigBlock]);
+	}, [composeOptions, currentMailbox?.email, sigBlock, keepUnsent]);
 
 	// The sending mailbox can change after init (the /inbox From picker, or the
 	// mailbox query resolving late). Swap in its signature without touching
@@ -236,13 +256,69 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 		const current = latestBodyRef.current;
 		let next = current;
 		if (current === init.body) {
-			next = buildInitialComposeFields(composeOptions, currentMailbox?.email, sigBlock).body;
+			const fresh = buildInitialComposeFields(composeOptions, currentMailbox?.email, sigBlock);
+			next = fresh.body;
+			unsentRef.current.baseline = fingerprint(fresh);
+			unsentRef.current.loaded = unsentRef.current.baseline;
+			unsentRef.current.isLoaded = false;
 		} else if (init.sig && current.includes(init.sig)) {
 			next = current.replace(init.sig, sigBlock);
 		}
 		lastInitRef.current = { sig: sigBlock, body: current === init.body ? next : init.body };
 		if (next !== current) setBody(next);
 	}, [sigBlock, composeOptions, currentMailbox?.email]);
+
+	useEffect(() => {
+		if (!keepUnsent) return;
+		const unsent = unsentRef.current;
+		const fields = { to, cc, bcc, showCcBcc, subject, body };
+		const now = fingerprint(fields);
+		// Fields change one render after the options do. Until the new ones are in,
+		// this is the previous message's text and must not be filed under this one.
+		if (!unsent.isLoaded) {
+			unsent.isLoaded = now === unsent.loaded;
+			return;
+		}
+		if (now !== unsent.loaded) unsent.edited = true;
+		writeUnsent(unsent.key, now !== unsent.baseline ? fields : null);
+	}, [keepUnsent, to, cc, bcc, showCcBcc, subject, body]);
+
+	// Every toast gives `feedback` a new identity, so as a dependency it would run
+	// this cleanup, and post a toast, each time one appears.
+	const feedbackRef = useRef(feedback);
+	feedbackRef.current = feedback;
+	useEffect(() => {
+		if (!keepUnsent) return;
+		return () => {
+			const { key, edited } = unsentRef.current;
+			if (!edited || !readUnsent(key)) return;
+			feedbackRef.current.info(
+				key === "new"
+					? "Message kept. Tap Compose to go on."
+					: "Reply kept. Open it again to go on.",
+			);
+		};
+	}, [keepUnsent]);
+
+	const forgetUnsent = () => {
+		writeUnsent(unsentRef.current.key, null);
+		unsentRef.current.edited = false;
+	};
+
+	const handleDiscard = () => {
+		const { key } = unsentRef.current;
+		const kept = readUnsent(key);
+		const options = composeOptions;
+		const selected = useUIStore.getState().selectedEmailId;
+		forgetUnsent();
+		closeCompose();
+		if (!kept) return;
+		feedback.undo("Discarded", () => {
+			writeUnsent(key, kept);
+			// Only reopen where the person still is; otherwise it waits in its slot.
+			if (useUIStore.getState().selectedEmailId === selected) startCompose(options);
+		});
+	};
 
 	useEffect(() => { latestSubjectRef.current = subject; }, [subject]);
 	useEffect(() => { latestBodyRef.current = body; }, [body]);
@@ -302,7 +378,7 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 	const handleSaveDraft = async () => {
 		if (!mailboxId || isSending) return; setIsSavingDraft(true); setError(null);
 		try {
-			await saveDraftMutation.mutateAsync({ mailboxId, draft: {
+			const saved = (await saveDraftMutation.mutateAsync({ mailboxId, draft: {
 				to,
 				cc: cc || undefined,
 				bcc: bcc || undefined,
@@ -310,8 +386,12 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 				body,
 				in_reply_to: composeOptions.originalEmail?.id || composeOptions.draftEmail?.in_reply_to || undefined,
 				thread_id: composeOptions.originalEmail?.thread_id || composeOptions.draftEmail?.thread_id || undefined,
-				draft_id: composeOptions.draftEmail?.id || undefined,
-			} });
+				draft_id: savedDraftIdRef.current || composeOptions.draftEmail?.id || undefined,
+			} })) as { id?: string } | undefined;
+			savedDraftIdRef.current = saved?.id ?? null;
+			unsentRef.current.baseline = fingerprint({ to, cc, bcc, showCcBcc, subject, body });
+			unsentRef.current.loaded = unsentRef.current.baseline;
+			forgetUnsent();
 			feedback.success("Draft saved!");
 		}
 		catch (err: unknown) {
@@ -339,7 +419,7 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 		const ccRecipients = splitEmailList(cc); const bccRecipients = splitEmailList(bcc);
 		const fromName = currentMailbox.settings?.fromName || currentMailbox.name;
 		const from = fromName && fromName !== currentMailbox.email ? { email: currentMailbox.email, name: fromName } : currentMailbox.email;
-		const draftId = composeOptions.draftEmail?.id;
+		const draftId = savedDraftIdRef.current ?? composeOptions.draftEmail?.id;
 		const mode = composeOptions.mode;
 		const originalId = composeOptions.originalEmail?.id || composeOptions.draftEmail?.in_reply_to;
 		const emailData = {
@@ -378,6 +458,7 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 			else await sendEmailMutation.mutateAsync({ mailboxId, email: emailData, confirmationToken });
 			if (draftId) deleteEmailMutation.mutate({ mailboxId, id: draftId });
 			feedback.success("Email sent!");
+			forgetUnsent();
 			onClose();
 		} catch (err: unknown) {
 			// The gate wanted a higher tier than this send stepped up for:
@@ -397,5 +478,5 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 		finally { setIsSending(false); }
 	};
 
-	return { to, setTo, cc, setCc, bcc, setBcc, showCcBcc, setShowCcBcc, subject, setSubject, body, setBody, error, setError, isSavingDraft, isSending, preflight, isPreflighting, confirmPhrase, setConfirmPhrase, formTitle, handleSaveDraft, handleSend, closeCompose, closePanel };
+	return { to, setTo, cc, setCc, bcc, setBcc, showCcBcc, setShowCcBcc, subject, setSubject, body, setBody, error, setError, isSavingDraft, isSending, preflight, isPreflighting, confirmPhrase, setConfirmPhrase, formTitle, handleSaveDraft, handleSend, handleDiscard, closeCompose, closePanel };
 }

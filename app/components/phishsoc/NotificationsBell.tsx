@@ -2,7 +2,9 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { BellIcon } from "@phosphor-icons/react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { useBackLayer } from "~/hooks/useBackLayer";
 import { useDashboardSummary } from "~/queries/dashboard";
 
 // Minimal notifications popover (#185). v1 has no notifications subsystem
@@ -57,20 +59,22 @@ export default function NotificationsBell({ mailboxId }: NotificationsBellProps)
 		});
 	}
 
+	const [open, setOpen] = useState(false);
+	useBackLayer(open, () => setOpen(false));
 	const hasItems = items.length > 0;
 
 	return (
-		<Popover.Root>
+		<Popover.Root open={open} onOpenChange={setOpen}>
 			<Popover.Trigger
 				aria-label="Notifications"
-				className="relative flex h-8 w-8 items-center justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors"
+				className="relative flex h-11 w-11 items-center md:h-9 md:w-9  justify-center rounded-md text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors"
 			>
-				<BellIcon size={16} />
+				<BellIcon size={19} />
 				{hasItems && (
 					<span
 						aria-hidden
 						data-testid="notifications-badge"
-						className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent ring-2 ring-paper"
+						className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-paper"
 					/>
 				)}
 			</Popover.Trigger>
@@ -86,7 +90,8 @@ export default function NotificationsBell({ mailboxId }: NotificationsBellProps)
 									<li key={item.key}>
 										<Link
 											to={item.to}
-											className="block rounded-md px-2.5 py-1.5 text-[13px] text-ink hover:bg-paper-2 hover:text-ink"
+											onClick={() => setOpen(false)}
+											className="block rounded-md px-3 py-3 text-[14px] text-ink md:py-2 md:text-[13px] hover:bg-paper-2 hover:text-ink"
 										>
 											{item.label}
 										</Link>

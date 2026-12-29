@@ -38,6 +38,8 @@ export const RISKY = [
 	// Shows mail written by strangers.
 	/^app\/components\/(EmailIframe|EmailPanel|EmailAttachmentList|RichTextEditor)\.tsx$/,
 	/^app\/components\/email-panel\//,
+	// The shield that marks flagged mail in the list and the reader.
+	/^app\/components\/SenderAvatar\.tsx$/,
 	// Sends mail, approves a send, or signs in.
 	/^app\/components\/(Compose|Passkey|Push|SendRisk|Agent)/,
 	/^app\/routes\/send-requests?\.tsx$/,

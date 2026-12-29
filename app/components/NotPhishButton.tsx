@@ -1,8 +1,8 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
-import { Button, Tooltip } from "@cloudflare/kumo";
 import { ShieldCheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import ToolButton from "~/components/email-panel/ToolButton";
 import { useFeedback } from "~/lib/feedback";
 
 /**
@@ -14,9 +14,11 @@ import { useFeedback } from "~/lib/feedback";
 export default function NotPhishButton({
 	mailboxId,
 	emailId,
+	labelled,
 }: {
 	mailboxId?: string;
 	emailId: string;
+	labelled?: boolean;
 }) {
 	const feedback = useFeedback();
 	const [pending, setPending] = useState(false);
@@ -39,16 +41,13 @@ export default function NotPhishButton({
 	};
 
 	return (
-		<Tooltip content="Not phish" side="bottom" asChild>
-			<Button
-				variant="ghost"
-				shape="square"
-				size="sm"
-				icon={<ShieldCheckIcon size={18} />}
-				onClick={handle}
-				loading={pending}
-				aria-label="Not phish"
-			/>
-		</Tooltip>
+		<ToolButton
+			inSheet
+			labelled={labelled}
+			label="Not phish"
+			icon={<ShieldCheckIcon size={18} />}
+			onClick={handle}
+			loading={pending}
+		/>
 	);
 }

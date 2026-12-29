@@ -1,3 +1,5 @@
+import { parseVerdict } from "~/types";
+
 export type Verdict = "safe" | "tag" | "quarantine" | "block" | "pending";
 
 export type VerdictTone = "safe" | "suspect" | "danger" | "info" | "muted" | "accent";
@@ -65,10 +67,30 @@ export function verdictActionToPill(
 		case "block":
 			return { tone: "danger", label: "Blocked" };
 		case "quarantine":
-			return { tone: "suspect", label: "Quarantined" };
+			return { tone: "danger", label: "Quarantined" };
 		case "tag":
 			return { tone: "suspect", label: scanFailed ? "Not scanned" : "Suspicious" };
 		default:
 			return null;
 	}
+}
+
+/** True when the pipeline tagged, quarantined or blocked this mail. */
+export function isFlaggedMail(rawVerdict: string | null | undefined): boolean {
+	return verdictActionToPill(parseVerdict(rawVerdict)?.action) !== null;
+}
+
+/** Bar colour per verdict category, so a mix chart reads without its labels. */
+export const VERDICT_BAR = {
+	safe: "bg-safe",
+	suspicious: "bg-suspect",
+	phishing: "bg-danger",
+	spam: "bg-ink-4",
+	bec: "bg-danger",
+} as const;
+
+/** The scan failed and nothing has flagged the message since. */
+export function isUnscannedMail(rawVerdict: string | null | undefined): boolean {
+	const verdict = parseVerdict(rawVerdict);
+	return verdict?.scan_failed === true && verdict.action === "tag";
 }

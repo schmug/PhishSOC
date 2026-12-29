@@ -8,9 +8,9 @@ describe("verdictActionToPill", () => {
 		expect(verdictActionToPill("block")).toEqual({ tone: "danger", label: "Blocked" });
 	});
 
-	it("maps quarantine to suspect/Quarantined", () => {
+	it("maps quarantine to danger/Quarantined, a step above tag", () => {
 		expect(verdictActionToPill("quarantine")).toEqual({
-			tone: "suspect",
+			tone: "danger",
 			label: "Quarantined",
 		});
 	});

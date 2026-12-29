@@ -92,7 +92,7 @@ describe("DomainsListRoute (#141)", () => {
 	it("renders the loader while the query is pending", () => {
 		queryState = { data: undefined, isLoading: true, isError: false };
 		renderDomainsList();
-		expect(screen.getByText(/^Domains\.$/)).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "Domains" })).toBeInTheDocument();
 		expect(screen.queryByRole("table")).not.toBeInTheDocument();
 	});
 

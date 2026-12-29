@@ -77,7 +77,7 @@ export default function AccountMenu({ email, onClose }: AccountMenuProps) {
 							// arrow-key-selectable. Mirrors the MailboxSwitcher
 							// empty-state blurb pattern.
 							<div className="px-3 py-1.5 border-b border-line mb-1">
-								<div className="text-[10px] uppercase tracking-[0.06em] text-ink-3">
+								<div className="text-[13px] font-medium text-ink-2">
 									Signed in as
 								</div>
 								<div className="truncate text-[12px] text-ink">{email}</div>

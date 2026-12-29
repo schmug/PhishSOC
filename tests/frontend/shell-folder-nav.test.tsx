@@ -88,6 +88,9 @@ beforeEach(() => {
 	}
 });
 
+// The phone bar also links to the inbox; these tests are about the sidebar.
+const sidebar = () => within(screen.getByRole("complementary"));
+
 // ---- Tests -------------------------------------------------------------
 
 describe("Shell folder navigation (#366)", () => {
@@ -128,7 +131,7 @@ describe("Shell folder navigation (#366)", () => {
 		renderShellAt();
 
 		// Badge "5" should appear for inbox
-		expect(screen.getByText("5")).toBeInTheDocument();
+		expect(sidebar().getByText("5")).toBeInTheDocument();
 		// No badge for sent (unreadCount === 0) — the folder row for "Sent"
 		// should not contain a "0" count span. Check via the link text + sibling.
 		const sentLink = screen.getByRole("link", { name: /sent/i });
@@ -149,7 +152,7 @@ describe("Shell folder navigation (#366)", () => {
 		];
 		renderShellAt();
 
-		const links = screen.getAllByRole("link");
+		const links = sidebar().getAllByRole("link");
 		// Filter to just folder links (href contains /emails/)
 		const folderLinks = links.filter((l) =>
 			l.getAttribute("href")?.includes("/emails/"),
@@ -169,7 +172,7 @@ describe("Shell folder navigation (#366)", () => {
 		];
 		renderShellAt();
 
-		const links = screen.getAllByRole("link");
+		const links = sidebar().getAllByRole("link");
 		const folderLinks = links
 			.filter((l) => l.getAttribute("href")?.includes("/emails/"))
 			.map((l) => l.getAttribute("href") ?? "");
@@ -189,7 +192,7 @@ describe("Shell folder navigation (#366)", () => {
 		];
 		renderShellAt();
 
-		const folderLinks = screen
+		const folderLinks = sidebar()
 			.getAllByRole("link")
 			.filter((l) => l.getAttribute("href")?.includes("/emails/"))
 			.map((l) => l.getAttribute("href") ?? "");
@@ -201,7 +204,7 @@ describe("Shell folder navigation (#366)", () => {
 		foldersFixture = [];
 		renderShellAt();
 
-		const links = screen.queryAllByRole("link");
+		const links = sidebar().queryAllByRole("link");
 		const folderLinks = links.filter((l) =>
 			l.getAttribute("href")?.includes("/emails/"),
 		);
@@ -212,7 +215,7 @@ describe("Shell folder navigation (#366)", () => {
 		foldersFixture = undefined;
 		renderShellAt();
 
-		const links = screen.queryAllByRole("link");
+		const links = sidebar().queryAllByRole("link");
 		const folderLinks = links.filter((l) =>
 			l.getAttribute("href")?.includes("/emails/"),
 		);
@@ -280,7 +283,7 @@ describe("Shell folder navigation (#366)", () => {
 		await userEvent.click(trashPin);
 
 		// After pinning, Trash should appear before Inbox in the nav
-		const links = screen.getAllByRole("link");
+		const links = sidebar().getAllByRole("link");
 		const folderLinks = links
 			.filter((l) => l.getAttribute("href")?.includes("/emails/"))
 			.map((l) => l.getAttribute("href") ?? "");
@@ -305,7 +308,7 @@ describe("Shell folder navigation (#366)", () => {
 		await userEvent.click(unpinBtn);
 
 		// Back to normal order: inbox before sent
-		const links = screen.getAllByRole("link");
+		const links = sidebar().getAllByRole("link");
 		const folderLinks = links
 			.filter((l) => l.getAttribute("href")?.includes("/emails/"))
 			.map((l) => l.getAttribute("href") ?? "");

@@ -21,7 +21,7 @@ const EMAIL: Email = {
 
 function renderRow(extra: Partial<Parameters<typeof EmailListRow>[0]> = {}) {
 	const handlers = { onOpen: vi.fn(), onToggleStar: vi.fn(), onToggleRead: vi.fn(), onDelete: vi.fn() };
-	renderWithProviders(<EmailListRow email={EMAIL} isSelected={false} compact={false} {...handlers} {...extra} />);
+	renderWithProviders(<EmailListRow email={EMAIL} isSelected={false} {...handlers} {...extra} />);
 	return handlers;
 }
 

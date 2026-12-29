@@ -35,7 +35,7 @@ export default function HubRoute() {
 		sharingGroups.data?.configured === false;
 
 	return (
-		<div className="px-6 md:px-10 py-8 max-w-[1280px] space-y-6">
+		<div className="pp-page space-y-6">
 			<HubHeader />
 
 			{anyUnconfigured ? (
@@ -54,10 +54,10 @@ export default function HubRoute() {
 function HubHeader() {
 	return (
 		<div>
-			<div className="text-[11px] uppercase tracking-[0.08em] text-ink-3 mb-1">
+			<div className="pp-eyebrow mb-1">
 				Community defense
 			</div>
-			<h1 className="pp-serif text-[40px] leading-none text-ink mb-2">
+			<h1 className="pp-title mb-2">
 				Threat-intel hub
 			</h1>
 			<p className="text-[13px] text-ink-3 max-w-2xl">
@@ -76,7 +76,7 @@ function NotConfiguredHint({ mailboxId }: { mailboxId: string | undefined }) {
 				<GraphIcon size={22} />
 			</span>
 			<div className="pp-serif text-[20px] text-ink">Hub not configured</div>
-			<p className="text-[12.5px] text-ink-3 max-w-md leading-relaxed">
+			<p className="text-[13px] text-ink-3 max-w-md leading-relaxed">
 				Connect this mailbox to a MISP-compatible hub to see your
 				contributions, the corroborated destroylist, and the sharing groups
 				you belong to.
@@ -102,12 +102,12 @@ interface PanelShellProps {
 function PanelShell({ title, children, footnote }: PanelShellProps) {
 	return (
 		<div className="pp-card p-5 flex flex-col gap-3">
-			<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
+			<div className="text-[13px] font-medium text-ink-2">
 				{title}
 			</div>
 			{children}
 			{footnote ? (
-				<p className="text-[11.5px] text-ink-3 mt-auto">{footnote}</p>
+				<p className="text-[13px] text-ink-3 mt-auto">{footnote}</p>
 			) : null}
 		</div>
 	);
@@ -123,7 +123,7 @@ function PanelLoader() {
 
 function PanelError({ onRetry }: { onRetry: () => void }) {
 	return (
-		<div className="flex items-start gap-2 text-[12.5px] text-ink-3">
+		<div className="flex items-start gap-2 text-[13px] text-ink-3">
 			<WarningIcon size={14} className="mt-[2px] shrink-0" />
 			<div>
 				Couldn't reach the hub.{" "}
@@ -157,7 +157,7 @@ function ContributionsPanel({
 						{events.map((e) => (
 							<li key={e.uuid} className="flex flex-col">
 								<div className="text-[13px] text-ink truncate">{e.info}</div>
-								<div className="text-[11px] text-ink-3">
+								<div className="text-[13px] text-ink-3">
 									{e.date} · {e.attribute_count} attribute
 									{e.attribute_count === 1 ? "" : "s"}
 									{e.sharing_group_uuid ? " · shared" : " · own org only"}
@@ -185,7 +185,7 @@ function DestroylistPanel({
 				empty: "Destroylist is empty for this org's visibility.",
 				render: (values) => (
 					<>
-						<div className="text-[12px] text-ink-3 mb-2">
+						<div className="text-[13px] text-ink-3 mb-2">
 							{values.length} indicator{values.length === 1 ? "" : "s"}
 						</div>
 						<ul className="space-y-1 max-h-72 overflow-y-auto pp-mono text-[12px]">
@@ -196,7 +196,7 @@ function DestroylistPanel({
 							))}
 						</ul>
 						{values.length > 100 ? (
-							<div className="text-[11px] text-ink-3 mt-2">
+							<div className="text-[13px] text-ink-3 mt-2">
 								+ {values.length - 100} more
 							</div>
 						) : null}
@@ -236,12 +236,12 @@ function SharingGroupsPanel({
 								<div className="flex flex-col min-w-0">
 									<div className="text-[13px] text-ink truncate">{g.name}</div>
 									{g.description ? (
-										<div className="text-[11px] text-ink-3 truncate">
+										<div className="text-[13px] text-ink-3 truncate">
 											{g.description}
 										</div>
 									) : null}
 									{g.role ? (
-										<div className="text-[10.5px] uppercase tracking-[0.06em] text-ink-3 mt-0.5">
+										<div className="text-[13px] font-medium text-ink-2 mt-0.5">
 											{g.role}
 										</div>
 									) : null}
@@ -295,7 +295,7 @@ function renderListPanel<TResp, TItem>(args: ListPanelArgs<TResp, TItem>) {
 	if (!query.data) return null;
 	const items = extract(query.data);
 	if (items.length === 0) {
-		return <p className="text-[12.5px] text-ink-3">{empty}</p>;
+		return <p className="text-[13px] text-ink-3">{empty}</p>;
 	}
 	return render(items);
 }

@@ -2,11 +2,11 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
-import { CaretLeftIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import ComposePanel from "~/components/ComposePanel";
 import type { ComposeFromPicker } from "~/components/ComposePanel";
 import EmailPanel from "~/components/EmailPanel";
+import { useBackLayer } from "~/hooks/useBackLayer";
 import { useUIStore } from "~/hooks/useUIStore";
 
 interface MailboxSplitViewProps {
@@ -18,6 +18,8 @@ interface MailboxSplitViewProps {
 	folder?: string;
 	/** /inbox only: From picker for a new message. */
 	fromPicker?: ComposeFromPicker;
+	/** The open message left this folder. Defaults to closing it. */
+	onDone?: () => void;
 }
 
 export default function MailboxSplitView({
@@ -27,28 +29,21 @@ export default function MailboxSplitView({
 	mailboxId,
 	folder,
 	fromPicker,
+	onDone,
 }: MailboxSplitViewProps) {
 	const isPanelOpen = selectedEmailId !== null || isComposing;
-	const { closePanel, closeCompose } = useUIStore();
-
-	// Mobile back-to-list returns from the detail/compose pane to the list.
-	// Compose has its own close path that restores the previously-selected
-	// email; for plain "email selected" we just clear the panel.
-	const handleBackToList = () => {
-		if (isComposing) {
-			closeCompose();
-			if (!selectedEmailId) closePanel();
-		} else {
-			closePanel();
-		}
-	};
+	const { closePanel, closeCompose, isAgentPanelOpen } = useUIStore();
+	useBackLayer(selectedEmailId !== null, closePanel);
+	useBackLayer(isComposing, closeCompose);
 
 	return (
 		<div className="flex h-full">
 			<div
 				className={`flex flex-col min-w-0 shrink-0 ${
 					isPanelOpen
-						? "hidden md:flex md:w-[380px] md:border-r md:border-line"
+						? // The co-pilot takes 380px beside the page from xl up. Until there is
+							// room for three columns, the message matters more than the list.
+							`hidden md:flex md:w-[340px] xl:w-[400px] md:border-r md:border-line ${isAgentPanelOpen ? "xl:max-2xl:hidden" : ""}`
 						: "w-full"
 				}`}
 			>
@@ -56,28 +51,21 @@ export default function MailboxSplitView({
 			</div>
 			{isPanelOpen && (
 				<div className="flex-1 flex flex-col min-w-0 overflow-hidden w-full md:w-auto">
-					{/* Mobile-only back affordance. The desktop EmailPanelToolbar back
-					    button is only visible at md+; on phones the list is hidden so
-					    this row is the only escape back to the inbox. */}
-					<button
-						type="button"
-						onClick={handleBackToList}
-						className="md:hidden flex items-center gap-1 px-4 h-10 border-b border-line bg-paper text-[13px] text-ink-2 hover:text-ink"
-					>
-						<CaretLeftIcon size={14} />
-						Back to list
-					</button>
 					{isComposing && !selectedEmailId ? (
 						<ComposePanel mailboxId={mailboxId} folder={folder} fromPicker={fromPicker} />
 					) : isComposing && selectedEmailId ? (
-						<div className="flex flex-col h-full overflow-y-auto">
-							<ComposePanel mailboxId={mailboxId} folder={folder} fromPicker={fromPicker} />
-							<div className="border-t border-line">
-								<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} />
+						// The reply docks under the message it answers. A phone has no room
+						// for both, so the composer takes the screen.
+						<div className="flex flex-col h-full">
+							<div className="hidden md:block flex-1 min-h-0">
+								<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />
+							</div>
+							<div className="h-full md:h-[56%] md:border-t md:border-line-strong">
+								<ComposePanel mailboxId={mailboxId} folder={folder} fromPicker={fromPicker} />
 							</div>
 						</div>
 					) : selectedEmailId ? (
-						<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} />
+						<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />
 					) : null}
 				</div>
 			)}

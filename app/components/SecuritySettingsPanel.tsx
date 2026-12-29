@@ -641,7 +641,7 @@ function FolderPolicyRow({ folderId, label, policy, disabled, onChange }: Folder
 					/>
 					<span>Treat moves here as verified</span>
 				</label>
-				<label className="flex items-center gap-2 text-xs text-red-500">
+				<label className="flex items-center gap-2 text-xs text-danger">
 					<input
 						type="checkbox"
 						checked={skipAll}

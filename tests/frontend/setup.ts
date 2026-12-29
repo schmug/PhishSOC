@@ -24,4 +24,6 @@ if (typeof window !== "undefined" && !window.matchMedia) {
 
 afterEach(() => {
 	cleanup();
+	// Unsent text is kept per tab, and all tests share one.
+	if (typeof window !== "undefined") sessionStorage.clear();
 });

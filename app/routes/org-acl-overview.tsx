@@ -36,7 +36,7 @@ export default function AclOverviewRoute() {
 		<Shell>
 			<div className="mx-auto max-w-4xl px-4 py-8 md:px-6 md:py-16">
 				<div className="mb-8">
-					<h1 className="pp-serif text-[40px] leading-none text-ink">ACL Overview</h1>
+					<h1 className="pp-title">ACL Overview</h1>
 					<p className="text-sm text-ink-3 mt-1">
 						Who can access which mailboxes across your org.
 						{unscopedCount > 0 && (
@@ -83,7 +83,7 @@ export default function AclOverviewRoute() {
 													</td>
 													<td className="px-4 py-3">
 														{entry.acl_status === "unscoped" ? (
-															<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10.5px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+															<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10.5px] font-medium bg-suspect-tint text-suspect border border-suspect/25">
 																Unscoped
 															</span>
 														) : (

@@ -20,7 +20,8 @@ export default function Sparkline({
 	if (values.length === 0) {
 		return <div style={{ width: "100%", height }} />;
 	}
-	const min = Math.min(...values);
+	// Counts, so the axis starts at zero: a flat busy day must not look like a quiet one.
+	const min = Math.min(0, ...values);
 	const max = Math.max(...values);
 	const range = max - min || 1;
 	const step =
@@ -28,7 +29,7 @@ export default function Sparkline({
 	const points = values
 		.map((v, i) => {
 			const x = i * step;
-			const y = height - ((v - min) / range) * height;
+			const y = height - 1 - ((v - min) / range) * (height - 3);
 			return `${x.toFixed(2)},${y.toFixed(2)}`;
 		})
 		.join(" ");
@@ -41,6 +42,11 @@ export default function Sparkline({
 			className="overflow-visible"
 			aria-hidden
 		>
+			<polygon
+				points={`0,${height} ${points} ${VIRTUAL_WIDTH},${height}`}
+				fill={color}
+				opacity={0.14}
+			/>
 			<polyline
 				points={points}
 				fill="none"

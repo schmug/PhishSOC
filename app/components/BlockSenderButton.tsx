@@ -1,6 +1,6 @@
 // Copyright (c) 2026 schmug. Licensed under the Apache 2.0 license.
 
-import { Banner, Button, Dialog, Tooltip } from "@cloudflare/kumo";
+import { Banner, Button, Dialog } from "@cloudflare/kumo";
 import { ProhibitIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import {
@@ -9,6 +9,7 @@ import {
 	registrableDomain,
 	type BlockAction,
 } from "shared/blocklist";
+import ToolButton from "~/components/email-panel/ToolButton";
 import { useFeedback } from "~/lib/feedback";
 import api, { ApiError } from "~/services/api";
 import type { Email } from "~/types";
@@ -23,10 +24,12 @@ export default function BlockSenderButton({
 	mailboxId,
 	email,
 	isSidecar = false,
+	labelled,
 }: {
 	mailboxId?: string;
 	email: Email;
 	isSidecar?: boolean;
+	labelled?: boolean;
 }) {
 	const feedback = useFeedback();
 	const [open, setOpen] = useState(false);
@@ -98,17 +101,14 @@ export default function BlockSenderButton({
 
 	return (
 		<Dialog.Root open={open} onOpenChange={setOpen}>
-			<Tooltip content="Block sender" side="bottom" asChild>
-				<Button
-					variant="ghost"
-					shape="square"
-					size="sm"
-					icon={<ProhibitIcon size={18} />}
-					onClick={openFresh}
-					disabled={!mailboxId || !sender.includes("@")}
-					aria-label="Block sender"
-				/>
-			</Tooltip>
+			<ToolButton
+				inSheet
+				labelled={labelled}
+				label="Block sender"
+				icon={<ProhibitIcon size={18} />}
+				onClick={openFresh}
+				disabled={!mailboxId || !sender.includes("@")}
+			/>
 			<Dialog size="sm" className="p-6">
 				<Dialog.Title className="text-base font-semibold mb-1">Block sender</Dialog.Title>
 				<Dialog.Description className="text-ink-3 text-sm mb-4">

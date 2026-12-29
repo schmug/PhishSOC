@@ -48,11 +48,11 @@ vi.mock("~/queries/mailboxes", () => ({
 }));
 
 const updateMutate = vi.fn();
-const deleteMutate = vi.fn();
+const moveConversation = vi.fn();
+vi.mock("~/hooks/useMoveConversation", () => ({ useMoveConversation: () => moveConversation }));
 vi.mock("~/queries/emails", () => ({
 	useUpdateEmail: () => ({ mutate: updateMutate }),
 	useMarkThreadRead: () => ({ mutate: vi.fn() }),
-	useDeleteEmail: () => ({ mutate: deleteMutate }),
 }));
 
 vi.mock("~/lib/feedback", () => ({
@@ -91,7 +91,7 @@ describe("/inbox", () => {
 	beforeEach(() => {
 		useUnifiedInboxSpy.mockReset();
 		updateMutate.mockReset();
-		deleteMutate.mockReset();
+		moveConversation.mockReset();
 		localStorage.clear();
 		useUIStore.setState({ selectedEmailId: null, isComposing: false });
 		requestFailed = false;
@@ -165,16 +165,19 @@ describe("/inbox", () => {
 		expect(screen.queryByTestId("email-panel")).toBeNull();
 	});
 
-	it("closes the reading pane when the open row is deleted", async () => {
+	it("moves a deleted row to Trash without asking, and opens the next one", async () => {
 		const user = userEvent.setup();
-		vi.spyOn(window, "confirm").mockReturnValue(true);
+		const confirm = vi.spyOn(window, "confirm");
 		renderInbox();
 		await user.click(screen.getByText("Subject e1"));
 		expect(screen.getByTestId("email-panel")).toBeInTheDocument();
 		const rowEl = screen.getByText("Subject e1").closest('[role="button"]') as HTMLElement;
 		await user.click(within(rowEl).getByRole("button", { name: /delete/i }));
-		expect(deleteMutate.mock.calls[0][0]).toMatchObject({ mailboxId: "ops@a.test", id: "e1" });
-		expect(screen.queryByTestId("email-panel")).toBeNull();
+		expect(confirm).not.toHaveBeenCalled();
+		expect(moveConversation).toHaveBeenCalledWith(
+			expect.objectContaining({ mailboxId: "ops@a.test", from: "inbox", to: "trash" }),
+		);
+		expect(screen.getByTestId("email-panel")).toHaveTextContent("sales@b.test|e2");
 	});
 
 	it("offers inbox-navigable mailboxes in the From picker, defaulting to the open row's mailbox", async () => {

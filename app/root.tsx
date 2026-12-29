@@ -92,7 +92,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 				{/* Cloudflare Access protects the manifest too, so it needs the sign-in cookie. */}
 				<link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
 				<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-				<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+				<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+				<meta name="theme-color" content="#13100d" />
 				<link rel="preconnect" href="https://fonts.googleapis.com" />
 				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
 				<link
@@ -129,6 +130,10 @@ function ThemeBridge() {
 		if (typeof document === "undefined") return;
 		document.documentElement.setAttribute("data-theme", theme);
 		document.documentElement.style.setProperty("--hue", String(hue));
+		// Colours Android's status bar to match the top bar.
+		document
+			.querySelector('meta[name="theme-color"]')
+			?.setAttribute("content", theme === "dark" ? "#13100d" : "#fbf8f3");
 	}, [theme, hue]);
 	return null;
 }

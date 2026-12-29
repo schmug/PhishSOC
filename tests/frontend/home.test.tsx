@@ -130,7 +130,7 @@ describe("HomeRoute (org overview)", () => {
 	it("renders the loader while the query is pending", () => {
 		queryState = { data: undefined, isLoading: true, isError: false };
 		renderHome();
-		expect(screen.getByText(/across the fleet/i)).toBeInTheDocument();
+		expect(screen.getByText(/last 24 hours/i)).toBeInTheDocument();
 		expect(screen.queryByText(/threats blocked · 24h/i)).not.toBeInTheDocument();
 	});
 

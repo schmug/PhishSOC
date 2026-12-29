@@ -16,10 +16,13 @@ import {
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
-import { Folders } from "shared/folders";
-import EmailListRow, { hasUnread } from "~/components/EmailListRow";
+import { useLocation, useParams, useSearchParams } from "react-router";
+import { Folders, getFolderDisplayName } from "shared/folders";
+import ComposeButton from "~/components/ComposeButton";
+import EmailListRow, { EmailListSkeleton, hasUnread } from "~/components/EmailListRow";
+import LoadError from "~/components/LoadError";
 import MailboxSplitView from "~/components/MailboxSplitView";
+import WaitingStrip from "~/components/WaitingStrip";
 import { useFeedback } from "~/lib/feedback";
 import {
 	useDeleteEmail,
@@ -29,6 +32,10 @@ import {
 } from "~/queries/emails";
 import { useFolders } from "~/queries/folders";
 import { queryKeys } from "~/queries/keys";
+import type { PaneState } from "~/hooks/useBackLayer";
+import { canTrash, useMoveConversation } from "~/hooks/useMoveConversation";
+import { useRememberOpen } from "~/hooks/useRememberOpen";
+import { useTriage } from "~/hooks/useTriage";
 import { useUIStore } from "~/hooks/useUIStore";
 import type { Email } from "~/types";
 
@@ -83,28 +90,6 @@ const FOLDER_EMPTY_STATES: Record<
 			"Emails the security pipeline classifies as high-risk appear here. Review and release to inbox if safe.",
 	},
 };
-
-function EmailListSkeleton() {
-	return (
-		<div className="animate-pulse space-y-1 p-2">
-			{Array.from({ length: 8 }).map((_, i) => (
-				<div key={i} className="flex items-center gap-3 px-3 py-3">
-					<div className="w-4 h-4 rounded bg-paper-3" />
-					<div className="w-5 h-5 rounded bg-paper-3" />
-					<div className="flex-1 space-y-2">
-						<div className="flex items-center gap-2">
-							<div className="h-3 w-24 rounded bg-paper-3" />
-							<div className="h-3 w-4 rounded bg-paper-3" />
-							<div className="h-3 flex-1 rounded bg-paper-3" />
-							<div className="h-3 w-12 rounded bg-paper-3" />
-						</div>
-						<div className="h-2.5 w-3/4 rounded bg-paper-3" />
-					</div>
-				</div>
-			))}
-		</div>
-	);
-}
 
 function FolderEmptyState({
 	folder,
@@ -163,6 +148,7 @@ export default function EmailListRoute() {
 	const updateEmail = useUpdateEmail();
 	const markThreadRead = useMarkThreadRead();
 	const deleteEmail = useDeleteEmail();
+	const moveConversation = useMoveConversation();
 	const feedback = useFeedback();
 
 	const params = useMemo(
@@ -180,6 +166,7 @@ export default function EmailListRoute() {
 	const {
 		data: emailData,
 		isFetching: isRefreshing,
+		isError,
 	} = useEmails(mailboxId, params);
 
 	const emails = emailData?.emails ?? [];
@@ -189,12 +176,12 @@ export default function EmailListRoute() {
 
 	const folderName = useMemo(() => {
 		const found = folders.find((f) => f.id === folder);
-		if (found) return found.name;
-		return folder ? folder.charAt(0).toUpperCase() + folder.slice(1) : "Inbox";
+		return found?.name ?? (folder ? getFolderDisplayName(folder) : "Inbox");
 	}, [folders, folder]);
 
-	const isPanelOpen = selectedEmailId !== null || isComposing;
 	const showCompose = !!(folder && FOLDER_EMPTY_STATES[folder]?.showCompose);
+
+	const reopen = (useLocation().state as PaneState | null)?.open;
 
 	// Track folder identity to detect folder changes vs page changes
 	const prevFolderRef = useRef<string | undefined>(undefined);
@@ -206,8 +193,11 @@ export default function EmailListRoute() {
 		if (folderChanged) {
 			closePanel();
 			setPage(1);
+			// A reload, or coming back from another page, reopens what was open.
+			if (reopen?.mailboxId === mailboxId && reopen?.emailId) selectEmail(reopen.emailId);
 		}
 	}, [mailboxId, folder, closePanel]);
+	useRememberOpen(mailboxId, selectedEmailId);
 
 	// Deep-link support (issue #563): opening `?email=<id>` (e.g. from an
 	// operator notification webhook) auto-selects that message's reading
@@ -242,16 +232,25 @@ export default function EmailListRoute() {
 			);
 	};
 
-	const handleDelete = (emailId: string) => {
-		if (mailboxId) {
-			const confirmed = window.confirm("Are you sure you want to delete this email?");
-			if (!confirmed) return;
+	const handleDelete = (email: Email) => {
+		if (!mailboxId || !folder) return;
+		if (canTrash(folder)) {
+			moveConversation({ mailboxId, email, from: folder, to: Folders.TRASH, done: "Moved to Trash" });
+		} else {
+			if (!window.confirm("Delete this email for good? This can't be undone.")) return;
 			deleteEmail.mutate(
-				{ mailboxId, id: emailId },
+				{ mailboxId, id: email.id },
 				{ onError: () => feedback.error("Couldn't delete email.") },
 			);
-			if (selectedEmailId === emailId) closePanel();
 		}
+		leave(email);
+	};
+
+	const canArchive = folder !== Folders.ARCHIVE && folder !== Folders.DRAFT;
+	const handleArchive = (email: Email) => {
+		if (!mailboxId || !folder) return;
+		moveConversation({ mailboxId, email, from: folder, to: Folders.ARCHIVE, done: "Archived" });
+		leave(email);
 	};
 
 	const handleRefresh = () => {
@@ -287,34 +286,41 @@ export default function EmailListRoute() {
 		}
 	};
 
+	const isSelected = (email: Email) => selectedEmailId === email.id;
+	const { listRef, leave } = useTriage({
+		rows: emails,
+		isSelected,
+		open: handleRowClick,
+		archive: canArchive ? handleArchive : undefined,
+		remove: handleDelete,
+		toggleRead,
+		toggleStar,
+		compose: () => startCompose(),
+	});
+
 	return (
 		<MailboxSplitView
 			selectedEmailId={selectedEmailId}
 			isComposing={isComposing}
+			onDone={() => {
+				const open = emails.find(isSelected);
+				if (open) leave(open);
+				else closePanel();
+			}}
 		>
 				{/* Folder header */}
-				<div className="flex items-center justify-between px-4 py-3.5 border-b border-line shrink-0 md:px-5">
-					<h1 className="pp-serif text-ink">
-						{folderName}
-					</h1>
-					<div className="flex items-center gap-1">
+				<div className="flex h-12 md:h-16 items-center justify-between gap-3 px-4 shrink-0 md:px-5 md:border-b md:border-line">
+					<div className="flex min-w-0 items-baseline gap-2.5">
+						<h1 className="pp-serif truncate text-[26px] leading-none text-ink">
+							{folderName}
+						</h1>
 						{totalCount > 0 && (
-							<span className="text-sm text-ink-3 mr-2 hidden sm:inline">
+							<span className="min-w-0 shrink-[999] truncate text-[13px] text-ink-3">
 								{totalCount} conversation{totalCount !== 1 ? "s" : ""}
 							</span>
 						)}
-						{showCompose && (
-							<Tooltip content="Compose" side="bottom" asChild>
-								<Button
-									variant="ghost"
-									shape="square"
-									size="sm"
-									icon={<PencilSimpleIcon size={18} />}
-									onClick={() => startCompose()}
-									aria-label="Compose"
-								/>
-							</Tooltip>
-						)}
+					</div>
+					<div className="flex items-center gap-1.5 shrink-0">
 						<Tooltip
 							content={isRefreshing ? "Refreshing..." : "Refresh"}
 							side="bottom"
@@ -335,25 +341,35 @@ export default function EmailListRoute() {
 								aria-label="Refresh"
 							/>
 						</Tooltip>
+						{showCompose && <ComposeButton onClick={() => startCompose()} />}
 					</div>
 				</div>
 
+				{mailboxId && folder === Folders.INBOX && <WaitingStrip mailboxId={mailboxId} />}
+
 				{/* Email rows */}
-				<div className="flex-1 overflow-y-auto">
+				<div ref={listRef} className={`@container flex-1 overflow-y-auto ${showCompose ? "max-md:pb-24" : ""}`}>
+				{isError && emails.length > 0 && (
+					<div role="alert" className="border-b border-line bg-suspect-tint px-4 py-2 text-[13px] text-ink md:px-5">
+						Couldn't refresh. This is the mail from the last load.
+					</div>
+				)}
 				{isRefreshing && emails.length === 0 ? (
 					<EmailListSkeleton />
+				) : isError && emails.length === 0 ? (
+					<LoadError title={`Couldn't load ${folderName}`} onRetry={handleRefresh} />
 				) : emails.length > 0 ? (
 						<div>
 							{emails.map((email) => (
 								<EmailListRow
 									key={email.id}
 									email={email}
-									isSelected={selectedEmailId === email.id}
-									compact={isPanelOpen}
+									isSelected={isSelected(email)}
 									onOpen={() => handleRowClick(email)}
 									onToggleStar={() => toggleStar(email)}
 									onToggleRead={() => toggleRead(email)}
-									onDelete={() => handleDelete(email.id)}
+									onDelete={() => handleDelete(email)}
+									onArchive={canArchive ? () => handleArchive(email) : undefined}
 								/>
 							))}
 						</div>
@@ -363,11 +379,8 @@ export default function EmailListRoute() {
 							onCompose={() => startCompose()}
 						/>
 					)}
-				</div>
-
-				{/* Pagination */}
 				{totalCount > PAGE_SIZE && (
-					<div className="flex justify-center py-3 border-t border-line shrink-0">
+					<div className="flex justify-center bg-paper px-4 py-2.5 border-t border-line md:sticky md:bottom-0">
 						<Pagination
 							page={page}
 							setPage={setPage}
@@ -376,6 +389,7 @@ export default function EmailListRoute() {
 						/>
 					</div>
 				)}
+				</div>
 		</MailboxSplitView>
 	);
 }
