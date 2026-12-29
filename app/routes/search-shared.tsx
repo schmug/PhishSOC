@@ -128,7 +128,8 @@ export function SearchRow({
 	onOpen: () => void;
 }) {
 	const snippet = getSnippetText(email.snippet, 120);
-	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action);
+	const verdict = parseVerdict(email.security_verdict);
+	const flagged = verdictActionToPill(verdict?.action, verdict?.scan_failed);
 	const [name, domain] = email.sender.split("@");
 	return (
 		<div

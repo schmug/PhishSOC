@@ -56,10 +56,12 @@ export function scoreToneClass(score: number): string {
 /**
  * Maps a security pipeline `verdict.action` to the tone + label used in the
  * email-list pill. Returns null for `allow` (the row stays clean — no pill)
- * and for unknown actions.
+ * and for unknown actions. `scanFailed` mail that nothing has flagged since
+ * says so instead of claiming the message looked suspicious.
  */
 export function verdictActionToPill(
 	action: string | null | undefined,
+	scanFailed = false,
 ): { tone: VerdictTone; label: string } | null {
 	switch (action) {
 		case "block":
@@ -67,7 +69,7 @@ export function verdictActionToPill(
 		case "quarantine":
 			return { tone: "danger", label: "Quarantined" };
 		case "tag":
-			return { tone: "suspect", label: "Suspicious" };
+			return { tone: "suspect", label: scanFailed ? "Not scanned" : "Suspicious" };
 		default:
 			return null;
 	}
@@ -86,3 +88,9 @@ export const VERDICT_BAR = {
 	spam: "bg-ink-4",
 	bec: "bg-danger",
 } as const;
+
+/** The scan failed and nothing has flagged the message since. */
+export function isUnscannedMail(rawVerdict: string | null | undefined): boolean {
+	const verdict = parseVerdict(rawVerdict);
+	return verdict?.scan_failed === true && verdict.action === "tag";
+}

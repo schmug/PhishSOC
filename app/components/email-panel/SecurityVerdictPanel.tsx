@@ -14,6 +14,7 @@ import {
 	WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
+import { isUnscannedMail } from "~/components/phishsoc/verdict";
 import { parseStageTrace, STAGE_LABELS, type StageRecord } from "~/lib/stage-trace";
 import { type Email, parseSendRisk, parseVerdict, type RelayStatus } from "~/types";
 
@@ -84,6 +85,8 @@ function VerdictCard({
 	if (!verdict) return null;
 	const trace = parseStageTrace(email.stage_trace);
 
+	// Once the deep scan has flagged the message, that result is shown instead.
+	const notScanned = isUnscannedMail(email.security_verdict);
 	const { flagged, boxClass, toneClass, icon, headline, outcome } = ui(
 		verdict.action,
 		verdict.classification.label,
@@ -115,14 +118,16 @@ function VerdictCard({
 				<span
 					className={flagged ? `text-[16px] font-semibold leading-tight ${toneClass}` : "text-[13px] text-ink-2"}
 				>
-					{headline}
+					{notScanned ? "Not scanned" : headline}
 				</span>
 				{triageTag && <span className="text-[12px] text-ink-3">{triageTag}</span>}
-				<span className="flex items-baseline gap-2.5 text-[12px] text-ink-3 tabular-nums">
-					{outcome && <span className="font-medium text-ink-2">{outcome}</span>}
-					<span>score {verdict.score}/100</span>
-					<ConfidenceChip confidence={verdict.confidence} />
-				</span>
+				{!notScanned && (
+					<span className="flex items-baseline gap-2.5 text-[12px] text-ink-3 tabular-nums">
+						{outcome && <span className="font-medium text-ink-2">{outcome}</span>}
+						<span>score {verdict.score}/100</span>
+						<ConfidenceChip confidence={verdict.confidence} />
+					</span>
+				)}
 			</span>
 			<span className="mt-0.5 shrink-0 text-ink-3">
 				{expanded ? <CaretUpIcon size={16} /> : <CaretDownIcon size={16} />}
@@ -146,15 +151,17 @@ function VerdictCard({
 				>
 					{!flagged && <div className="text-ink">{verdict.explanation}</div>}
 
-					<div className="flex flex-wrap gap-1.5">
-						<AuthChip label="SPF" value={verdict.auth.spf} />
-						<AuthChip label="DKIM" value={verdict.auth.dkim} />
-						<AuthChip label="DMARC" value={verdict.auth.dmarc} />
-						<ClassifierChip
-							label={verdict.classification.label}
-							confidence={verdict.classification.confidence}
-						/>
-					</div>
+					{!verdict.scan_failed && (
+						<div className="flex flex-wrap gap-1.5">
+							<AuthChip label="SPF" value={verdict.auth.spf} />
+							<AuthChip label="DKIM" value={verdict.auth.dkim} />
+							<AuthChip label="DMARC" value={verdict.auth.dmarc} />
+							<ClassifierChip
+								label={verdict.classification.label}
+								confidence={verdict.classification.confidence}
+							/>
+						</div>
+					)}
 
 					{verdict.classification.reasoning && (
 						<div className="text-[13px] text-ink-2">

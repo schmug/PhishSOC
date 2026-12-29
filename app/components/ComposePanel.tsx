@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useComposeForm } from "~/hooks/useComposeForm";
 import { useUIStore } from "~/hooks/useUIStore";
-import { isFlaggedMail } from "~/components/phishsoc/verdict";
+import { isFlaggedMail, isUnscannedMail } from "~/components/phishsoc/verdict";
 import { writeLastFrom } from "~/lib/compose-from";
 import RichTextEditor from "./RichTextEditor";
 import SendRiskReasons from "./SendRiskReasons";
@@ -136,7 +136,12 @@ export default function ComposePanel({
 					>
 						<ShieldWarningIcon size={18} weight="fill" className="mt-px shrink-0 text-danger" />
 						<span>
-							<b className="font-semibold">You are answering flagged mail.</b> A reply tells the
+							<b className="font-semibold">
+								{isUnscannedMail(original?.security_verdict)
+									? "This mail was not scanned."
+									: "You are answering flagged mail."}
+							</b>{" "}
+							A reply tells the
 							sender this address is read. Send no passwords, codes or payment details.
 						</span>
 					</div>

@@ -6,6 +6,7 @@ import EmailIframe from "~/components/EmailIframe";
 import SafeLinkInspector from "~/components/email-panel/SafeLinkInspector";
 import SecurityVerdictPanel from "~/components/email-panel/SecurityVerdictPanel";
 import type { Email } from "~/types";
+import { scanFailedVerdict } from "../../workers/security/scan-failure";
 
 let urls: object[] = [];
 vi.mock("~/queries/emails", () => ({
@@ -111,5 +112,15 @@ describe("the warning on flagged mail", () => {
 		render(<SecurityVerdictPanel email={mail("block", "phishing")} banner />);
 		fireEvent.click(screen.getByRole("button", { name: /likely phishing/ }));
 		expect(screen.getByText("SPF")).toBeInTheDocument();
+	});
+
+	it("says a message was not scanned instead of guessing, and claims no checks", () => {
+		const email = { id: "e1", security_verdict: JSON.stringify(scanFailedVerdict()) } as unknown as Email;
+		render(<SecurityVerdictPanel email={email} banner actions={<button type="button">Block</button>} />);
+		expect(screen.queryByText(/score /)).toBeNull();
+		expect(screen.queryByText("Flagged")).toBeNull();
+		expect(screen.getByRole("button", { name: "Block" })).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: /Not scanned/ }));
+		expect(screen.queryByText("SPF")).toBeNull();
 	});
 });
