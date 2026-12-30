@@ -147,6 +147,25 @@ describe("a task", () => {
 		await waitFor(() => expect(api.deleteEmail).toHaveBeenCalledWith("a@x.test", "d1"));
 	});
 
+	it("keeps a half-written answer through a reload, until it is sent", async () => {
+		api.getThread.mockResolvedValue([incoming, draft]);
+		const user = userEvent.setup();
+		const first = renderWithProviders(<TodayRoute />);
+		await user.click(await screen.findByRole("button", { name: /Quote/ }));
+		await user.type(await screen.findByLabelText(/Your answer to dana@y.test/), " Half");
+		await user.type(screen.getByLabelText("Tell the assistant what to change"), "Shorter");
+		first.unmount();
+		useUIStore.getState().closePanel();
+
+		await openTask();
+		expect(await screen.findByLabelText(/Your answer to dana@y.test/)).toHaveValue("Hey Dana,\nIt is free. Half");
+		expect(screen.getByLabelText("Tell the assistant what to change")).toHaveValue("Shorter");
+		await user.click(screen.getByRole("button", { name: "Approve and send" }));
+		await waitFor(() => expect(api.deleteEmail).toHaveBeenCalled());
+		expect(sent().text).toContain("Half");
+		expect(sessionStorage.length).toBe(0);
+	});
+
 	it("sends nothing until an answer is picked", async () => {
 		const options = [{ label: "Give a price", body: "Hey, $5." }, { label: "Say no", body: "Hey, not for sale." }];
 		api.getThread.mockResolvedValue([incoming, { ...draft, draft_options: JSON.stringify({ question: "Do you sell it?", options }) }]);

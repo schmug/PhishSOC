@@ -132,6 +132,14 @@ app.all("/mcp/*", async (c) => {
 // /api/v1/confirm relay, this needs no second Access app.
 app.route("/api/v1/webauthn", webauthnRoute);
 
+// The app build this Worker serves, so an open app can tell that it is old. It
+// changes only when the app's own files do.
+app.get("/api/v1/version", async (c) => {
+	const build = await import("virtual:react-router/server-build");
+	c.header("Cache-Control", "no-store");
+	return c.json({ version: build.assets.version });
+});
+
 // Mount the API routes
 app.route("/", apiApp);
 
