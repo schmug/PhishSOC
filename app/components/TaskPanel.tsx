@@ -105,7 +105,10 @@ export default function TaskPanel({
 							{item.note}
 						</p>
 					)}
-					{incoming && (
+					{item.claimed_by && (
+					<p className="max-w-[640px] text-sm text-suspect">{item.claimed_by} is answering this one now.</p>
+				)}
+				{incoming && (
 						<div className="max-w-[640px] rounded-lg bg-paper-2 px-4 pt-3 pb-1">
 							{flagged ? (
 								<p className="text-[15px] text-danger">The security scan flagged this mail. Open it to see why before you answer.</p>

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const generateText = vi.fn();
 const createEmail = vi.fn();
+const getClaim = vi.fn();
 
 vi.mock("@cloudflare/ai-chat", () => ({
 	AIChatAgent: class {
@@ -27,6 +28,7 @@ vi.mock("../../workers/lib/email-helpers", async (original) => ({
 	...(await original<object>()),
 	getMailboxStub: () => ({
 		getEmail: async () => ({ id: "e1", thread_id: "t1", sender: "x@y.test", date: "2026-12-01", body: "Can you pay $400?" }),
+		getClaim,
 		getEmails: async () => [],
 		createEmail,
 		recordAgentAction: async () => {},
@@ -44,6 +46,7 @@ const run = async (extra = {}) => {
 describe("drafting an answer", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		getClaim.mockResolvedValue(null);
 		generateText.mockResolvedValue({ text: "", steps: [{ toolCalls: [{ toolName: "offer_replies" }] }] });
 	});
 
@@ -58,6 +61,16 @@ describe("drafting an answer", () => {
 		expect(draft).toMatchObject({ recipient: "x@y.test", subject: "Re: Video", in_reply_to: "e1", created_by: "agent" });
 		expect(draft.body).toContain("Deal.");
 		expect(JSON.parse(draft.draft_options)).toEqual({ question: "Pay $400?", options });
+	});
+
+	it("leaves a claimed conversation alone unless a person asks", async () => {
+		getClaim.mockResolvedValue({ agent: "Support desk", expires_at: null });
+		const { EmailAgent } = await import("../../workers/agent/index");
+		const agent = new (EmailAgent as any)();
+		await agent.handleNewEmail(mail);
+		expect(generateText).not.toHaveBeenCalled();
+		await agent.handleNewEmail({ ...mail, requested: true });
+		expect(generateText).toHaveBeenCalledTimes(1);
 	});
 
 	it("changes a draft the way the owner asks, without offering a choice", async () => {

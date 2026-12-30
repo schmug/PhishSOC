@@ -14,7 +14,7 @@ import type { TodayResponse } from "../../shared/follow-up";
 import { FollowUpInput } from "../../shared/follow-up";
 import { DraftRequest } from "../../shared/draft";
 import { Folders } from "../../shared/folders";
-import { getAccessIdentity, type AccessVariables } from "../lib/access-identity";
+import { getAccessIdentity, isInteractive, type AccessVariables } from "../lib/access-identity";
 import { getMailboxStub } from "../lib/email-helpers";
 import { readInboxMailboxes } from "../lib/inbox-mailboxes";
 import { requireMailbox, type MailboxContext } from "../lib/mailbox";
@@ -92,8 +92,19 @@ followUpRoutes.use("/follow-ups/*", requireMailbox);
 followUpRoutes.use("/agent-actions/*", requireMailbox);
 
 followUpRoutes.get("/follow-ups/:threadId", async (c) => {
-	const row = await c.var.mailboxStub.getFollowUp(c.req.param("threadId"));
-	return c.json({ followUp: row });
+	const threadId = c.req.param("threadId");
+	const stub = c.var.mailboxStub;
+	const [followUp, claim] = await Promise.all([stub.getFollowUp(threadId), stub.getClaim(threadId)]);
+	return c.json({ followUp, claim });
+});
+
+// Lets any agent answer again. For a signed-in person, never a service token.
+followUpRoutes.delete("/follow-ups/:threadId/claim", async (c) => {
+	if (!isInteractive(getAccessIdentity(c)) && !import.meta.env.DEV) {
+		return c.json({ error: "Only a signed-in person can free a conversation." }, 403);
+	}
+	await c.var.mailboxStub.clearClaim(c.req.param("threadId"));
+	return c.json({ ok: true });
 });
 
 followUpRoutes.put("/follow-ups/:threadId", async (c) => {
@@ -129,12 +140,14 @@ followUpRoutes.post("/follow-ups/:threadId/draft", async (c) => {
 			.filter((e) => e.folder_id === Folders.DRAFT && e.created_by === "agent")
 			.map((e) => e.id);
 	const before = await drafts();
+	// Only a signed-in person gets a draft while an agent is answering.
+	const requested = isInteractive(getAccessIdentity(c)) || import.meta.env.DEV;
 	const agent = c.env.EMAIL_AGENT.get(c.env.EMAIL_AGENT.idFromName(mailboxId)) as unknown as { fetch(r: Request): Promise<Response> };
 	const res = await agent.fetch(
 		new Request("https://agents/onNewEmail", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ mailboxId, emailId, sender: email.sender, subject: email.subject ?? "", threadId, instruction, draft }),
+			body: JSON.stringify({ mailboxId, emailId, sender: email.sender, subject: email.subject ?? "", threadId, requested, instruction, draft }),
 		}),
 	);
 	if (!res.ok) console.error("draft request failed:", res.status);

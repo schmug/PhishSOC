@@ -29,7 +29,7 @@ import type {
 } from "~/types";
 import type { BlockRule } from "shared/blocklist";
 import type { DraftRequest } from "shared/draft";
-import type { FollowUp, FollowUpInput, TodayResponse } from "shared/follow-up";
+import type { Claim, FollowUp, FollowUpInput, TodayResponse } from "shared/follow-up";
 import type { McpAccess } from "shared/mcp-access";
 
 /** The send fields a WebAuthn step-up binds its challenge to (#376). */
@@ -331,7 +331,8 @@ const api = {
 	// Today
 	getToday: (opts?: { signal?: AbortSignal }) => get<TodayResponse>("/api/v1/today", { signal: opts?.signal }),
 	getFollowUp: (mailboxId: string, threadId: string, opts?: { signal?: AbortSignal }) =>
-		get<{ followUp: FollowUp | null }>(followUpUrl(mailboxId, threadId), { signal: opts?.signal }),
+		get<{ followUp: FollowUp | null; claim: Claim | null }>(followUpUrl(mailboxId, threadId), { signal: opts?.signal }),
+	clearClaim: (mailboxId: string, threadId: string) => del<{ ok: true }>(`${followUpUrl(mailboxId, threadId)}/claim`),
 	setFollowUp: (mailboxId: string, threadId: string, input: FollowUpInput) =>
 		put<{ ok: true }>(followUpUrl(mailboxId, threadId), input),
 	requestDraft: (mailboxId: string, threadId: string, input: DraftRequest) =>

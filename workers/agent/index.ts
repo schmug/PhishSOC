@@ -357,6 +357,7 @@ export class EmailAgent extends AIChatAgent<any> {
 					sender: string;
 					subject: string;
 					threadId: string;
+					requested?: boolean;
 					instruction?: string;
 					draft?: string;
 				};
@@ -390,6 +391,8 @@ export class EmailAgent extends AIChatAgent<any> {
 			score: number;
 			explanation: string;
 		} | null;
+		/** A person asked for this draft. */
+		requested?: boolean;
 		/** How a person wants `draft` changed. */
 		instruction?: string;
 		draft?: string;
@@ -437,6 +440,9 @@ export class EmailAgent extends AIChatAgent<any> {
 			return;
 		}
 		const env = this.env as Env;
+		// An outside agent is answering this conversation, so a second draft would only confuse.
+		// A person who asks for one gets it.
+		if (!emailData.requested && (await getMailboxStub(env, emailData.mailboxId).getClaim(emailData.threadId))) return;
 		const workersai = createWorkersAI({ binding: env.AI });
 		const { instruction } = emailData;
 		const tools = {

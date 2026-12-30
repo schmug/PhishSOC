@@ -7,7 +7,7 @@ import { followUpRoutes, todayRoutes } from "../../workers/routes/today";
 
 const jwt = (email: string) => `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ email })).replace(/=/g, "")}.`;
 
-function setup() {
+function setup(identity?: object) {
 	const store: Record<string, unknown> = {
 		"mailboxes/a@x.test.json": {},
 		"mailboxes/hidden@x.test.json": { hideFromAllInboxes: true },
@@ -26,9 +26,14 @@ function setup() {
 				unread: 3,
 			})),
 			setFollowUp: vi.fn(async () => true),
+			clearClaim: vi.fn(async () => {}),
 			undoAgentAction: vi.fn(async (n: number) => n === 1),
 		});
-	const app = new Hono();
+	const app = new Hono<{ Variables: { accessIdentity?: object } }>();
+	app.use("*", async (c, next) => {
+		if (identity) c.set("accessIdentity", identity);
+		await next();
+	});
 	app.route("/api/v1/today", todayRoutes as unknown as Hono);
 	app.route("/api/v1/mailboxes/:mailboxId", followUpRoutes as unknown as Hono);
 	const env = {
@@ -85,6 +90,18 @@ describe("changing follow-ups", () => {
 		expect((await call("/mailboxes/bob@x.test/agent-actions/1/undo", { method: "POST" })).status).toBe(403);
 	});
 
+	it("frees a conversation for a signed-in person only", async () => {
+		vi.stubEnv("DEV", false);
+		const path = "/mailboxes/a@x.test/follow-ups/t1/claim";
+		const person = setup({ sub: "1", email: "alice@x.test" });
+		expect((await person.call(path, { method: "DELETE" })).status).toBe(200);
+		expect(person.stubs["a@x.test"].clearClaim).toHaveBeenCalledWith("t1");
+		const token = setup({ sub: "2" });
+		expect((await token.call(path, { method: "DELETE" })).status).toBe(403);
+		expect(token.stubs["a@x.test"]?.clearClaim).not.toHaveBeenCalled();
+		vi.unstubAllEnvs();
+	});
+
 	it("says when an action can't be undone any more", async () => {
 		const { call } = setup();
 		expect((await call("/mailboxes/a@x.test/agent-actions/1/undo", { method: "POST" })).status).toBe(200);
@@ -118,7 +135,7 @@ describe("asking for a draft", () => {
 		const { call, box, agent } = withMail(mail);
 		const res = await call("/mailboxes/a@x.test/follow-ups/t1/draft", ask({ emailId: "e1", instruction: "Shorter", draft: "Long" }));
 		expect(res.status).toBe(200);
-		expect(await agent.mock.calls[0][0].json()).toMatchObject({ mailboxId: "a@x.test", sender: "x@y.test", instruction: "Shorter", draft: "Long" });
+		expect(await agent.mock.calls[0][0].json()).toMatchObject({ mailboxId: "a@x.test", requested: true, sender: "x@y.test", instruction: "Shorter", draft: "Long" });
 		expect(box.deleteEmail.mock.calls).toEqual([["old"]]);
 	});
 

@@ -52,6 +52,7 @@ async function connect(opts: {
 		deleteEmail: vi.fn(async () => []),
 		setFollowUp: vi.fn(async () => true),
 		getActionTarget: vi.fn(async () => null),
+		claimConversation: vi.fn(async () => ({ status: "claimed" })),
 		recordAgentAction: vi.fn(async () => {}),
 	};
 	const env = {
@@ -82,15 +83,16 @@ const TOOL_LEVELS: Array<[string, McpAccess, Record<string, unknown>]> = [
 	["get_email", "read", { emailId: "e1" }],
 	["get_thread", "read", { threadId: "t1" }],
 	["search_emails", "read", { query: "x" }],
-	["draft_reply", "draft", { originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
-	["create_draft", "draft", { subject: "s", bodyHtml: "b" }],
-	["update_draft", "draft", { draftId: "d1", subject: "s" }],
+	["claim_conversation", "draft", { agent: "Support desk", threadId: "t1" }],
+	["draft_reply", "draft", { agent: "Support desk", originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
+	["create_draft", "draft", { agent: "Support desk", subject: "s", bodyHtml: "b" }],
+	["update_draft", "draft", { agent: "Support desk", draftId: "d1", subject: "s" }],
 	["mark_email_read", "organize", { emailId: "e1", read: true }],
 	["move_email", "organize", { emailId: "e1", folderId: "archive" }],
 	["set_follow_up", "organize", { threadId: "t1", state: "done" }],
 	["delete_email", "full", { emailId: "e1" }],
 	["get_send_request", "read", { requestId: "r1" }],
-	["send_reply", "draft", { originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
+	["send_reply", "draft", { agent: "Support desk", originalEmailId: "e1", to: "a@example.com", subject: "s", bodyHtml: "b" }],
 	["send_email", "draft", { to: "a@example.com", subject: "s", bodyHtml: "b" }],
 ];
 

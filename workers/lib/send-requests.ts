@@ -82,6 +82,8 @@ export interface SendRequestInput {
 	/** Set for a reply. */
 	originalEmailId?: string;
 	requestedBy: string | null;
+	/** The agent that wrote a reply. */
+	agent?: string;
 }
 
 export type SendRequestResult =
@@ -191,6 +193,7 @@ export async function requestSend(
 		...threading,
 		dedupeKey,
 		requestedBy: input.requestedBy,
+		...(input.agent ? { agent: input.agent } : {}),
 	});
 	if (!created.ok || created.existed) {
 		await deleteRequestAttachments(env, { id, attachments });

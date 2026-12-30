@@ -53,6 +53,8 @@ export interface SendRequestMessage {
 	dedupeKey: string;
 	/** Verified Access email of the MCP client's user, if it has one. */
 	requestedBy: string | null;
+	/** The agent that wrote a reply. It keeps the conversation until a person decides (claims.ts). */
+	agent?: string;
 }
 
 export interface SendRequest extends SendRequestMessage {

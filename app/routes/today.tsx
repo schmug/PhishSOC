@@ -124,7 +124,10 @@ export default function TodayRoute() {
 						{item.note}
 					</div>
 				)}
-				<div className="truncate text-xs text-ink-3">{item.mailbox}</div>
+				<div className="truncate text-xs text-ink-3">
+					{item.mailbox}
+					{item.claimed_by && `, ${item.claimed_by} is answering`}
+				</div>
 			</button>
 			<div className="flex shrink-0 gap-1">
 				{!later && (

@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
 	getToday: vi.fn(),
 	getFollowUp: vi.fn(),
 	setFollowUp: vi.fn(),
+	clearClaim: vi.fn(),
 	undoAgentAction: vi.fn(),
 	getThread: vi.fn(),
 	getMailbox: vi.fn(),
@@ -53,7 +54,7 @@ const draft = {
 const today: TodayResponse = {
 	needs_you: [{
 		mailbox: "a@x.test", thread_id: "t1", email_id: "e1", subject: "Quote", sender: "dana@y.test", date: "2026-12-01T00:00:00.000Z",
-		intent: null, reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true, has_choice: false,
+		intent: null, reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true, has_choice: false, claimed_by: "Support desk",
 	}],
 	later: [],
 	approvals: [{ mailbox: "a@x.test", id: "r1", subject: "Invoice", to: ["c@y.test"], created_at: 1 }],
@@ -83,6 +84,7 @@ describe("Today", () => {
 		const user = userEvent.setup();
 		renderWithProviders(<TodayRoute />);
 		expect(await screen.findByText("Claude: Wants a price")).toBeInTheDocument();
+		expect(screen.getByText("a@x.test, Support desk is answering")).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: /Invoice/ })).toHaveAttribute("href", "/mailbox/a%40x.test/send-requests/r1");
 		await user.click(screen.getByRole("button", { name: /Quote/ }));
 		await user.click(await screen.findByRole("button", { name: "Show the whole mail" }));
@@ -205,6 +207,19 @@ describe("the follow-up menu", () => {
 		expect(input).toMatchObject({ state: "waiting", note: "Chase" });
 		expect(new Date(input.dueAt).getHours()).toBe(9);
 		await waitFor(() => expect(screen.queryByLabelText("Note")).toBeNull());
+	});
+});
+
+describe("a conversation an agent is answering", () => {
+	it("says which agent, and lets the person free it", async () => {
+		api.getFollowUp.mockResolvedValue({ followUp: null, claim: { agent: "Support desk", expires_at: new Date().toISOString() } });
+		api.clearClaim.mockResolvedValue({ ok: true });
+		const user = userEvent.setup();
+		renderWithProviders(<FollowUpButton mailboxId="a@x.test" threadId="t" />);
+		await user.click(screen.getByRole("button", { name: "Follow up" }));
+		expect(await screen.findByText(/Support desk is answering, until today/)).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Free it" }));
+		expect(api.clearClaim).toHaveBeenCalledWith("a@x.test", "t");
 	});
 });
 
