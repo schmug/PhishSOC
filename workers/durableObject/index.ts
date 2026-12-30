@@ -9,6 +9,7 @@ import type { SQL } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { Folders } from "../../shared/folders";
 import type { Env } from "../types";
+import type { Intent } from "../../shared/intent";
 import { applyMigrations, mailboxMigrations } from "./migrations";
 import { attachmentObjectKey } from "../lib/attachments";
 import { reserveClaudeRun } from "../lib/claude-trigger";
@@ -317,6 +318,7 @@ export class MailboxDO extends DurableObject<Env> {
 				security_score: schema.emails.security_score,
 				security_explanation: schema.emails.security_explanation,
 				snippet: schema.emails.snippet,
+				intent: schema.emails.intent,
 			})
 			.from(schema.emails)
 			.where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -884,7 +886,7 @@ export class MailboxDO extends DurableObject<Env> {
 		const query = `
 			SELECT e.id, e.subject, e.sender, e.recipient, e.cc, e.bcc, e.date,
 				e.read, e.starred, e.in_reply_to, e.email_references,
-				e.thread_id, e.folder_id, e.security_verdict, e.snippet,
+				e.thread_id, e.folder_id, e.security_verdict, e.snippet, e.intent,
 				f.name as folder_name
 			FROM emails e
 			LEFT JOIN folders f ON e.folder_id = f.id
@@ -1111,6 +1113,10 @@ export class MailboxDO extends DurableObject<Env> {
 
 	async putSendRiskLlmCache(key: string, verdict: CachedOutboundVerdict) {
 		_putSendRiskLlmCacheImpl(this.ctx.storage.sql as SqlLike, key, verdict, Date.now());
+	}
+
+	async setIntent(emailId: string, intent: Intent): Promise<void> {
+		this.db.update(schema.emails).set({ intent }).where(eq(schema.emails.id, emailId)).run();
 	}
 
 	// ── Security pipeline persistence ──────────────────────────────

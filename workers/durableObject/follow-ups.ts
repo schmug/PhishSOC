@@ -11,10 +11,15 @@
  */
 
 import { Folders } from "../../shared/folders";
+import { NO_ANSWER_INTENTS } from "../../shared/intent";
 import type { AgentAction, AgentActionKind, FollowUp, FollowUpItem, FollowUpReason, FollowUpState } from "../../shared/follow-up";
 import type { SqlLike } from "./catchall-intel";
 import { _getClaimImpl } from "./claims";
 
+/** Mail from someone who wants an answer, that the security scan let through. */
+const ASKS = `e.folder_id = '${Folders.INBOX}' AND e.intent IS NOT NULL
+	AND e.intent NOT IN (${NO_ANSWER_INTENTS.map((i) => `'${i}'`).join(", ")})
+	AND CASE WHEN json_valid(e.security_verdict) THEN json_extract(e.security_verdict, '$.action') END = 'allow'`;
 /** A reply nobody answered shows up by itself for this long. */
 const REPLIED_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ITEMS = 200;
@@ -38,7 +43,7 @@ interface Conversation extends Partial<Omit<FollowUp, "thread_id">> {
 function classify(c: Conversation, nowIso: string): { reason: FollowUpReason; later: boolean } | null {
 	const lastOut = c.last_out ?? "";
 	const answeredLast = !!c.last_in && c.last_in > lastOut;
-	if (!c.state) return { reason: "replied", later: false };
+	if (!c.state) return { reason: c.last_out ? "replied" : "asked", later: false };
 	const since = c.updated_at ?? "";
 	const ahead = !!c.due_at && c.due_at > nowIso;
 	const scheduled = { reason: "scheduled" as const, later: true };
@@ -60,7 +65,7 @@ function classify(c: Conversation, nowIso: string): { reason: FollowUpReason; la
 
 /**
  * Conversations to act on now, and those set aside. `auto` also finds replies
- * that nobody answered and nobody set anything on.
+ * and first messages that nobody answered and nobody set anything on.
  */
 export function _listFollowUpsImpl(
 	sql: SqlLike,
@@ -87,7 +92,8 @@ export function _listFollowUpsImpl(
 				AND e.folder_id NOT IN ${JUNK}
 			LEFT JOIN follow_ups f ON f.thread_id = p.thread_id
 			GROUP BY p.thread_id
-			HAVING f.thread_id IS NOT NULL OR (last_out IS NOT NULL AND last_inbox > last_out)`,
+			HAVING f.thread_id IS NOT NULL OR (last_out IS NOT NULL AND last_inbox > last_out)
+				OR (last_out IS NULL AND MAX(${ASKS}) = 1)`,
 			auto ? 1 : 0,
 			new Date(nowMs - REPLIED_WINDOW_MS).toISOString(),
 			threadId,
@@ -99,8 +105,8 @@ export function _listFollowUpsImpl(
 		const found = classify(c, nowIso);
 		if (!found) continue;
 		const latest = [
-			...sql.exec<{ id: string; subject: string | null; sender: string | null; date: string | null }>(
-				`SELECT id, subject, sender, date FROM emails
+			...sql.exec<{ id: string; subject: string | null; sender: string | null; date: string | null; intent: string | null }>(
+				`SELECT id, subject, sender, date, intent FROM emails
 				 WHERE (thread_id = ?1 OR (thread_id IS NULL AND id = ?1)) AND folder_id NOT IN ${JUNK}
 				 ORDER BY folder_id = '${Folders.DRAFT}', date DESC, id DESC LIMIT 1`,
 				c.thread_id,
@@ -113,6 +119,7 @@ export function _listFollowUpsImpl(
 			subject: latest.subject,
 			sender: latest.sender,
 			date: latest.date,
+			intent: latest.intent,
 			reason: found.reason,
 			due_at: c.due_at ?? null,
 			note: c.note ?? "",

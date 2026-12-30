@@ -139,7 +139,7 @@ export default function TodayRoute() {
 					{clear && (
 						<div className="px-6 py-12 text-center text-sm text-ink-3">
 							<div className="font-medium text-ink">Nothing needs you</div>
-							<div className="mt-1">Replies to your mail, reminders and approvals show up here.</div>
+							<div className="mt-1">People who want an answer, reminders and approvals show up here.</div>
 						</div>
 					)}
 					{data && data.approvals.length > 0 && (

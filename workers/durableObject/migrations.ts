@@ -882,6 +882,11 @@ export const mailboxMigrations: Migration[] = [
             );
         `,
 	},
+	{
+		// What the sender wants, see workers/security/intent.ts.
+		name: "45_email_intent",
+		sql: `ALTER TABLE emails ADD COLUMN intent TEXT;`,
+	},
 ];
 
 /**

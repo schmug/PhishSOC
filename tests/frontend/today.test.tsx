@@ -37,7 +37,7 @@ const action = (id: number, extra = {}) => ({
 const today: TodayResponse = {
 	needs_you: [{
 		mailbox: "a@x.test", thread_id: "t1", email_id: "e1", subject: "Quote", sender: "dana@y.test", date: "2026-12-01T00:00:00.000Z",
-		reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true, claimed_by: "Support desk",
+		intent: null, reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true, claimed_by: "Support desk",
 	}],
 	later: [],
 	approvals: [{ mailbox: "a@x.test", id: "r1", subject: "Invoice", to: ["c@y.test"], created_at: 1 }],
@@ -65,6 +65,15 @@ describe("Today", () => {
 		expect(screen.getByTestId("email-panel")).toHaveTextContent("a@x.test|e1");
 		await user.click(screen.getByRole("button", { name: "Done" }));
 		expect(api.setFollowUp).toHaveBeenCalledWith("a@x.test", "t1", { state: "done" });
+	});
+
+	it("says what a new sender wants", async () => {
+		api.getToday.mockResolvedValue({
+			...today,
+			needs_you: [{ ...today.needs_you[0], reason: "asked", intent: "key_request", set_by: null, set_by_agent: false, note: "" }],
+		});
+		renderWithProviders(<TodayRoute />);
+		expect(await screen.findByText("Wants a key")).toBeInTheDocument();
 	});
 
 	it("undoes a group of agent actions together", async () => {

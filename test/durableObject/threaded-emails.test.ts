@@ -22,7 +22,7 @@ function makeDb(rows: Seed[]): SqlLike {
 			id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, subject TEXT, sender TEXT, recipient TEXT,
 			date TEXT, read INTEGER DEFAULT 0, starred INTEGER DEFAULT 0, body TEXT,
 			in_reply_to TEXT, email_references TEXT, thread_id TEXT,
-			security_verdict TEXT, security_score INTEGER, snippet TEXT
+			security_verdict TEXT, security_score INTEGER, snippet TEXT, intent TEXT
 		);
 	`);
 	const ins = db.prepare(

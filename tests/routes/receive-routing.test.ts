@@ -58,6 +58,8 @@ type Opts = {
 	security?: Record<string, unknown>;
 	providerMessageId?: string;
 	lookupFails?: boolean;
+	/** What the model says the sender wants. */
+	wants?: string;
 };
 
 async function receive(o: Opts) {
@@ -76,8 +78,12 @@ async function receive(o: Opts) {
 		recordPipelineRunStart: vi.fn().mockResolvedValue(undefined),
 		recordPipelineRunComplete: vi.fn().mockResolvedValue(undefined),
 		notifyNewEmail: vi.fn().mockResolvedValue(undefined),
+		setIntent: vi.fn().mockResolvedValue(undefined),
 	};
+	const choice = o.wants ?? "personal";
+	const pending: Promise<unknown>[] = [];
 	const env = {
+		AI: { run: vi.fn().mockResolvedValue({ answers: { label: { choice, probabilities: { [choice]: 0.9 } } } }) },
 		BUCKET: { head: vi.fn().mockResolvedValue({}), put: vi.fn(), get: vi.fn().mockResolvedValue(null) },
 		MAILBOX: { idFromName: vi.fn(), get: vi.fn().mockReturnValue(stub) },
 		EMAIL_AGENT: { idFromName: vi.fn(), get: vi.fn().mockReturnValue({ fetch: agentFetch }) },
@@ -115,7 +121,8 @@ async function receive(o: Opts) {
 	const inbound = {
 		kind: "mailbox", rawEmail: new ArrayBuffer(0), parsedEmail, mailboxId: MAILBOX_ID, providerMessageId: o.providerMessageId,
 	} as MailboxInbound;
-	await receiveEmail(inbound, env, { waitUntil: vi.fn() } as unknown as ExecutionContext);
+	await receiveEmail(inbound, env, { waitUntil: (p: Promise<unknown>) => pending.push(p) } as unknown as ExecutionContext);
+	await Promise.allSettled(pending);
 	return { stub, stored: stub.createEmail.mock.calls[0][1] as { thread_id: string }, drafts: agentFetch.mock.calls.length };
 }
 
@@ -173,5 +180,35 @@ describe("receiveEmail routing", () => {
 	it("drafts an answer for a person, not for a newsletter", async () => {
 		expect((await receive({})).drafts).toBe(1);
 		expect((await receive({ email: { headers: [{ key: "list-unsubscribe", value: "<https://x>" }] } })).drafts).toBe(0);
+	});
+});
+
+describe("receiveEmail sorting by what the sender wants", () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it("labels Inbox mail and moves nothing", async () => {
+		const { stub } = await receive({ wants: "pitch" });
+		expect(stub.setIntent).toHaveBeenCalledWith(expect.any(String), "pitch");
+		expect(stub.moveEmail).not.toHaveBeenCalled();
+	});
+
+	it("never calls an answer to our own mail a pitch, and drafts for it", async () => {
+		const { stub, drafts } = await receive({ email: reply, byReference: "conv", known: true, wants: "pitch", label: "spam", confidence: 0.5 });
+		expect(stub.setIntent).toHaveBeenCalledWith(expect.any(String), "personal");
+		expect(drafts).toBe(1);
+	});
+
+	it("still sees a pitch when someone answers their own earlier mail", async () => {
+		const { stub, drafts } = await receive({ email: reply, byReference: "conv", known: false, wants: "pitch", label: "spam", confidence: 0.5 });
+		expect(stub.setIntent).toHaveBeenCalledWith(expect.any(String), "pitch");
+		expect(drafts).toBe(0);
+	});
+
+	it.each([
+		["quarantined mail", { action: "quarantine" }],
+		["mail filed as spam", { label: "spam", confidence: 0.95 }],
+		["mail that lives at another provider", { providerMessageId: "g1" }],
+	])("leaves out %s", async (_, o) => {
+		expect((await receive(o)).stub.setIntent).not.toHaveBeenCalled();
 	});
 });
