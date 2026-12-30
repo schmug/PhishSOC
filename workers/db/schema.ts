@@ -54,6 +54,8 @@ export const emails = sqliteTable("emails", {
 	// "failed"; NULL when the domain has no relay policy (or ingest
 	// predates the gateway feature).
 	relay_status: text("relay_status"),
+	// What the sender wants (shared/intent.ts). NULL when not sorted.
+	intent: text("intent"),
 	created_by: text("created_by").default("user"),
 	// Outbound send-risk record (JSON `SendRiskRecord`, see
 	// workers/security/send-risk.ts) for rows written to SENT. NULL for

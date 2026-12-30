@@ -222,12 +222,11 @@ ${sanitizedBody}
 		}
 
 		const deadline = Date.now() + CLASSIFY_BUDGET_MS;
-		const clefSelector = CLEF_MODELS[model];
-		if (model.startsWith(JEV_MODEL_PREFIX) || clefSelector) {
-			const backend = clefSelector ? "clef" : "jev";
+		if (isSystemOneModel(model)) {
+			const backend = CLEF_MODELS[model] ? "clef" : "jev";
 			try {
 				return await withTimeout(
-					classifyWithSystemOne(ai, model, clefSelector, input, sanitizedSubject, sanitizedBody),
+					classifyWithSystemOne(ai, model, input, sanitizedSubject, sanitizedBody),
 					JEV_TIMEOUT_MS,
 				);
 			} catch (e) {
@@ -304,28 +303,26 @@ async function classifyWithChat(
 	return parseClassifierOutput(response?.response);
 }
 
-/** One System One `choice` call: TypeSafe Jev (via AI Gateway) or Cloudflare Clef (`clefSelector` set, no gateway). */
-async function classifyWithSystemOne(
+export function isSystemOneModel(model: string): boolean {
+	return model.startsWith(JEV_MODEL_PREFIX) || !!CLEF_MODELS[model];
+}
+
+/** One System One `choice` call: TypeSafe Jev (via AI Gateway) or Cloudflare Clef (no gateway). */
+export async function askSystemOne(
 	ai: Ai,
 	model: string,
-	clefSelector: "clef" | "clef-flash" | undefined,
-	input: ClassifyInput,
-	sanitizedSubject: string,
-	sanitizedBody: string,
-): Promise<ClassificationResult> {
+	state: Record<string, unknown>,
+	instructions: string,
+	criteria: Record<string, string>,
+): Promise<{ choice: string; confidence: number; model: string }> {
+	const clefSelector = CLEF_MODELS[model];
 	const backend = clefSelector ? "clef" : "jev";
 	const res = (await ai.run(
 		model as Parameters<typeof ai.run>[0],
 		{
 			...(clefSelector ? { model: clefSelector } : {}),
-			state: {
-				sender: input.sender,
-				auth: { spf: input.auth.spf, dkim: input.auth.dkim, dmarc: input.auth.dmarc },
-				email: { subject: sanitizedSubject, body: sanitizedBody },
-			},
-			questions: {
-				label: { type: "choice", instructions: JEV_INSTRUCTIONS, criteria: JEV_CRITERIA },
-			},
+			state,
+			questions: { label: { type: "choice", instructions, criteria } },
 		} as unknown as Parameters<typeof ai.run>[1],
 		// Third-party Workers AI models are billed through an AI Gateway;
 		// Clef is first-party and needs none.
@@ -335,10 +332,31 @@ async function classifyWithSystemOne(
 	const out = res?.answers ? res : res?.result;
 	const answer = out?.answers?.label;
 	if (!answer || typeof answer.choice !== "string") throw new Error(`${backend}: malformed answer`);
-	const label = normalizeLabel(answer.choice);
 	const p = answer.probabilities?.[answer.choice] ?? answer.confidence;
 	const confidence = typeof p === "number" ? Math.max(0, Math.min(1, p)) : 0.5;
-	return { label, confidence, reasoning: `${out?.model ?? backend}: ${label} ${confidence.toFixed(2)}` };
+	return { choice: answer.choice, confidence, model: out?.model ?? backend };
+}
+
+async function classifyWithSystemOne(
+	ai: Ai,
+	model: string,
+	input: ClassifyInput,
+	sanitizedSubject: string,
+	sanitizedBody: string,
+): Promise<ClassificationResult> {
+	const answer = await askSystemOne(
+		ai,
+		model,
+		{
+			sender: input.sender,
+			auth: { spf: input.auth.spf, dkim: input.auth.dkim, dmarc: input.auth.dmarc },
+			email: { subject: sanitizedSubject, body: sanitizedBody },
+		},
+		JEV_INSTRUCTIONS,
+		JEV_CRITERIA,
+	);
+	const label = normalizeLabel(answer.choice);
+	return { label, confidence: answer.confidence, reasoning: `${answer.model}: ${label} ${answer.confidence.toFixed(2)}` };
 }
 
 interface JevResponse {

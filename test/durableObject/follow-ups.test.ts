@@ -85,6 +85,48 @@ describe("conversations nobody set anything on", () => {
 	});
 });
 
+describe("first messages from people", () => {
+	const label = (sql: SqlLike, id: string, intent: string | null, action = "allow") =>
+		sql.exec(`UPDATE emails SET intent = ?, security_verdict = ? WHERE id = ?`, intent, JSON.stringify({ action }), id);
+
+	it("lists someone who wants an answer until we write back, file it or finish it", () => {
+		const { sql, add, move, status } = setup();
+		add("a", "inbox", 1);
+		label(sql, "a", "help");
+		expect(status(2)).toBe("now:asked");
+		expect(_listFollowUpsImpl(sql, ms(2), true).now[0]).toMatchObject({ email_id: "a", intent: "help" });
+		expect(status(2, false)).toBeNull();
+		move("a", "archive");
+		expect(status(2)).toBeNull();
+		move("a", "inbox");
+		_setFollowUpImpl(sql, "t", { state: "done" }, me, ms(2));
+		expect(status(3)).toBeNull();
+		add("b", "inbox", 4);
+		expect(status(5)).toBe("now:replied");
+		add("c", "sent", 6);
+		expect(status(7)).toBeNull();
+	});
+
+	it.each([
+		["a pitch", "pitch", "allow"],
+		["a notice", "notice", "allow"],
+		["mail that was never sorted", null, "allow"],
+		["flagged mail", "press", "tag"],
+	])("leaves out %s", (_, intent, action) => {
+		const { sql, add, status } = setup();
+		add("a", "inbox", 1);
+		label(sql, "a", intent, action);
+		expect(status(2)).toBeNull();
+	});
+
+	it("survives a verdict that isn't JSON", () => {
+		const { sql, add, status } = setup();
+		add("a", "inbox", 1);
+		sql.exec(`UPDATE emails SET intent = 'help', security_verdict = 'oops' WHERE id = 'a'`);
+		expect(status(2)).toBeNull();
+	});
+});
+
 describe("follow-ups that were set", () => {
 	it("a to-do stays until we answer", () => {
 		const { sql, add, status } = setup();
