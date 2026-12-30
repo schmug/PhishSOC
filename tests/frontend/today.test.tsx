@@ -11,9 +11,17 @@ const api = vi.hoisted(() => ({
 	getFollowUp: vi.fn(),
 	setFollowUp: vi.fn(),
 	undoAgentAction: vi.fn(),
+	getThread: vi.fn(),
+	getMailbox: vi.fn(),
+	preflightEmail: vi.fn(),
+	replyToEmail: vi.fn(),
+	deleteEmail: vi.fn(),
+	requestDraft: vi.fn(),
 }));
-vi.mock("~/services/api", () => ({ default: api }));
-const feedback = { error: vi.fn(), info: vi.fn(), success: vi.fn() };
+vi.mock("~/services/api", () => ({ default: api, ApiError: class extends Error {} }));
+const stepUp = vi.hoisted(() => vi.fn());
+vi.mock("~/lib/step-up-confirm", () => ({ requestStepUpConfirmation: stepUp, StepUpNoPasskeyError: class extends Error {} }));
+const feedback = { error: vi.fn(), info: vi.fn(), success: vi.fn(), undo: vi.fn() };
 vi.mock("~/lib/feedback", () => ({ useFeedback: () => feedback }));
 vi.mock("~/components/phishsoc/Shell", () => ({
 	default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -27,16 +35,25 @@ vi.mock("~/components/ComposePanel", () => ({ default: () => null }));
 
 import FollowUpButton from "~/components/FollowUpButton";
 import { actionText, groupActions, reminderChoices } from "~/lib/follow-up";
+import { useUIStore } from "~/hooks/useUIStore";
 import TodayRoute from "~/routes/today";
 
 const action = (id: number, extra = {}) => ({
 	id, mailbox: "a@x.test", at: new Date().toISOString(), actor: "Claude", action: "mark" as const, email_id: `e${id}`,
 	thread_id: "t", subject: `S${id}`, detail: "read", can_undo: true, undone: false, ...extra,
 });
+const incoming = {
+	id: "e1", thread_id: "t1", folder_id: "inbox", sender: "dana@y.test", recipient: "a@x.test", subject: "Quote", date: "2026-12-01T00:00:00.000Z",
+	body: "<p>What does it cost?</p><blockquote>Older words</blockquote>", security_verdict: '{"action":"allow"}', attachments: [],
+};
+const draft = {
+	id: "d1", thread_id: "t1", folder_id: "draft", sender: "a@x.test", recipient: "dana@y.test", subject: "Re: Quote", date: "2026-12-01T01:00:00.000Z",
+	body: "<div>Hey Dana,<br>It is free.</div><br><blockquote>On Monday</blockquote>", in_reply_to: "e1", created_by: "agent", draft_options: null as string | null,
+};
 const today: TodayResponse = {
 	needs_you: [{
 		mailbox: "a@x.test", thread_id: "t1", email_id: "e1", subject: "Quote", sender: "dana@y.test", date: "2026-12-01T00:00:00.000Z",
-		intent: null, reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true,
+		intent: null, reason: "replied", due_at: null, note: "Wants a price", set_by: "Claude", set_by_agent: true, has_draft: true, has_choice: false,
 	}],
 	later: [],
 	approvals: [{ mailbox: "a@x.test", id: "r1", subject: "Invoice", to: ["c@y.test"], created_at: 1 }],
@@ -51,6 +68,14 @@ beforeEach(() => {
 	api.getFollowUp.mockResolvedValue({ followUp: null });
 	api.setFollowUp.mockResolvedValue({ ok: true });
 	api.undoAgentAction.mockResolvedValue({ ok: true });
+	api.getThread.mockResolvedValue([incoming]);
+	api.getMailbox.mockResolvedValue({ id: "a@x.test", email: "a@x.test", name: "Ada" });
+	api.preflightEmail.mockResolvedValue({ tier: 0, reasons: [] });
+	api.replyToEmail.mockResolvedValue({});
+	api.deleteEmail.mockResolvedValue({});
+	api.requestDraft.mockResolvedValue({ ok: true });
+	stepUp.mockResolvedValue("token");
+	useUIStore.getState().closePanel();
 });
 
 describe("Today", () => {
@@ -60,6 +85,7 @@ describe("Today", () => {
 		expect(await screen.findByText("Claude: Wants a price")).toBeInTheDocument();
 		expect(screen.getByRole("link", { name: /Invoice/ })).toHaveAttribute("href", "/mailbox/a%40x.test/send-requests/r1");
 		await user.click(screen.getByRole("button", { name: /Quote/ }));
+		await user.click(await screen.findByRole("button", { name: "Show the whole mail" }));
 		expect(screen.getByTestId("email-panel")).toHaveTextContent("a@x.test|e1");
 		await user.click(screen.getByRole("button", { name: "Done" }));
 		expect(api.setFollowUp).toHaveBeenCalledWith("a@x.test", "t1", { state: "done" });
@@ -91,6 +117,79 @@ describe("Today", () => {
 		renderWithProviders(<TodayRoute />);
 		expect(await screen.findByText(/Couldn't load Today/)).toBeInTheDocument();
 		expect(screen.queryByText("Nothing needs you")).toBeNull();
+	});
+});
+
+describe("a task", () => {
+	const openTask = async () => {
+		const user = userEvent.setup();
+		renderWithProviders(<TodayRoute />);
+		await user.click(await screen.findByRole("button", { name: /Quote/ }));
+		return user;
+	};
+	const sent = () => api.replyToEmail.mock.calls[0][2];
+
+	it("shows what they wrote and sends the answer as the person changed it", async () => {
+		api.getThread.mockResolvedValue([incoming, draft]);
+		const user = await openTask();
+		expect(await screen.findByText("What does it cost?")).toBeInTheDocument();
+		expect(screen.queryByText(/Older words/)).toBeNull();
+		const box = screen.getByLabelText(/Your answer to dana@y.test/);
+		expect(box).toHaveValue("Hey Dana,\nIt is free.");
+		await user.type(box, " <3");
+		await user.click(screen.getByRole("button", { name: "Approve and send" }));
+		await waitFor(() => expect(api.replyToEmail).toHaveBeenCalled());
+		expect(api.replyToEmail.mock.calls[0].slice(0, 2)).toEqual(["a@x.test", "e1"]);
+		expect(sent()).toMatchObject({ to: "dana@y.test", subject: "Re: Quote", draft_id: "d1", from: { email: "a@x.test", name: "Ada" } });
+		expect(sent().html).toContain("It is free. &lt;3</div><br><blockquote>On Monday</blockquote>");
+		await waitFor(() => expect(api.deleteEmail).toHaveBeenCalledWith("a@x.test", "d1"));
+	});
+
+	it("sends nothing until an answer is picked", async () => {
+		const options = [{ label: "Give a price", body: "Hey, $5." }, { label: "Say no", body: "Hey, not for sale." }];
+		api.getThread.mockResolvedValue([incoming, { ...draft, draft_options: JSON.stringify({ question: "Do you sell it?", options }) }]);
+		const user = await openTask();
+		expect(await screen.findByText("Do you sell it?")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Say no" }));
+		await user.click(screen.getByRole("button", { name: "Show the whole mail" }));
+		await user.click(screen.getByRole("button", { name: "Back to the answer" }));
+		await user.click(screen.getByRole("button", { name: "Approve and send" }));
+		await waitFor(() => expect(sent().text).toContain("not for sale"));
+	});
+
+	it("asks for the recipient and a passkey when the check wants both", async () => {
+		api.getThread.mockResolvedValue([incoming, draft]);
+		api.preflightEmail.mockResolvedValue({ tier: 2, reasons: ["Agent-authored draft"] });
+		const user = await openTask();
+		const phrase = await screen.findByLabelText('Type "dana@y.test" to confirm', {}, { timeout: 3000 });
+		await user.click(screen.getByRole("button", { name: "Approve and send" }));
+		expect(stepUp).not.toHaveBeenCalled();
+		await user.type(phrase, "dana@y.test");
+		await user.click(screen.getByRole("button", { name: "Approve and send" }));
+		await waitFor(() => expect(api.replyToEmail).toHaveBeenCalled());
+		expect(stepUp.mock.calls[0][0]).toMatchObject({ tier: 2, body: sent().html, to: sent().to, subject: sent().subject });
+		expect(api.replyToEmail.mock.calls[0][3]).toBe("token");
+	});
+
+	it("asks the assistant for a draft, and for a change to it", async () => {
+		const user = await openTask();
+		api.getThread.mockResolvedValue([incoming, draft]);
+		await user.click(await screen.findByRole("button", { name: "Suggest an answer" }));
+		expect(api.requestDraft.mock.calls[0].slice(0, 2)).toEqual(["a@x.test", "t1"]);
+		await user.type(await screen.findByLabelText("Tell the assistant what to change"), "Shorter");
+		await user.click(screen.getByRole("button", { name: "Redraft" }));
+		expect(api.requestDraft).toHaveBeenLastCalledWith("a@x.test", "t1", {
+			emailId: "e1", instruction: "Shorter", draft: "Hey Dana,\nIt is free.",
+		});
+	});
+
+	it("offers no answer to flagged mail", async () => {
+		api.getThread.mockResolvedValue([{ ...incoming, security_verdict: '{"action":"tag"}' }, draft]);
+		await openTask();
+		expect(await screen.findByText(/security scan flagged this mail/)).toBeInTheDocument();
+		expect(screen.queryByText("What does it cost?")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
 	});
 });
 

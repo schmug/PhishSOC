@@ -876,6 +876,11 @@ export const mailboxMigrations: Migration[] = [
 		name: "45_email_intent",
 		sql: `ALTER TABLE emails ADD COLUMN intent TEXT;`,
 	},
+	{
+		// Answers to choose from, on a draft (JSON, see shared/draft.ts).
+		name: "46_draft_options",
+		sql: `ALTER TABLE emails ADD COLUMN draft_options TEXT;`,
+	},
 ];
 
 /**

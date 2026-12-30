@@ -43,7 +43,7 @@ function setup() {
 	};
 	const call = (path: string, init: RequestInit = {}) =>
 		app.request(`/api/v1${path}`, { ...init, headers: { "cf-access-jwt-assertion": jwt("alice@x.test") } }, env);
-	return { call, stubs, stub };
+	return { call, stubs, stub, env };
 }
 
 describe("GET /today", () => {
@@ -89,5 +89,57 @@ describe("changing follow-ups", () => {
 		const { call } = setup();
 		expect((await call("/mailboxes/a@x.test/agent-actions/1/undo", { method: "POST" })).status).toBe(200);
 		expect((await call("/mailboxes/a@x.test/agent-actions/2/undo", { method: "POST" })).status).toBe(409);
+	});
+});
+
+describe("asking for a draft", () => {
+	const ask = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+	const mail = { id: "e1", thread_id: "t1", folder_id: "inbox", sender: "x@y.test", subject: "Hi", security_verdict: '{"action":"allow"}' };
+
+	function withMail(email: object, writes = true) {
+		const { call, stub, env } = setup();
+		const drafts = [
+			{ id: "old", folder_id: "draft", created_by: "agent" },
+			{ id: "mine", folder_id: "draft", created_by: "user" },
+		];
+		const box = stub("a@x.test");
+		box.getEmail = vi.fn(async () => email);
+		box.getThreadEmails = vi.fn(async () => [...drafts]);
+		box.deleteEmail = vi.fn();
+		const agent = vi.fn(async (_r: Request) => {
+			if (writes) drafts.push({ id: "new", folder_id: "draft", created_by: "agent" });
+			return new Response("{}");
+		});
+		Object.assign(env, { EMAIL_AGENT: { idFromName: (n: string) => n, get: () => ({ fetch: agent }) } });
+		return { call, box, agent };
+	}
+
+	it("replaces the assistant's earlier draft and leaves the person's own", async () => {
+		const { call, box, agent } = withMail(mail);
+		const res = await call("/mailboxes/a@x.test/follow-ups/t1/draft", ask({ emailId: "e1", instruction: "Shorter", draft: "Long" }));
+		expect(res.status).toBe(200);
+		expect(await agent.mock.calls[0][0].json()).toMatchObject({ mailboxId: "a@x.test", sender: "x@y.test", instruction: "Shorter", draft: "Long" });
+		expect(box.deleteEmail.mock.calls).toEqual([["old"]]);
+	});
+
+	it("keeps the earlier draft when no new one was written", async () => {
+		const { call, box } = withMail(mail, false);
+		expect((await call("/mailboxes/a@x.test/follow-ups/t1/draft", ask({ emailId: "e1" }))).status).toBe(502);
+		expect(box.deleteEmail).not.toHaveBeenCalled();
+	});
+
+	it("refuses flagged mail, unscanned mail, other conversations and other people's mailboxes", async () => {
+		for (const [email, status] of [
+			[{ ...mail, security_verdict: '{"action":"tag"}' }, 409],
+			[{ ...mail, security_verdict: null }, 409],
+			[{ ...mail, thread_id: "t2" }, 404],
+			[{ ...mail, folder_id: "sent" }, 404],
+		] as const) {
+			const { call, agent } = withMail(email);
+			expect((await call("/mailboxes/a@x.test/follow-ups/t1/draft", ask({ emailId: "e1" }))).status).toBe(status);
+			expect(agent).not.toHaveBeenCalled();
+		}
+		const { call } = withMail(mail);
+		expect((await call("/mailboxes/bob@x.test/follow-ups/t1/draft", ask({ emailId: "e1" }))).status).toBe(403);
 	});
 });

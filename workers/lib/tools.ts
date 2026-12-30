@@ -32,6 +32,7 @@ import { sendEmail } from "../email-sender";
 import { assignedMessageId } from "./message-id";
 import { enforceSendRiskConfirmation, sendRiskRecord } from "./send-risk-gate";
 import { Folders } from "../../shared/folders";
+import type { DraftOptions } from "../../shared/draft";
 import type { Env } from "../types";
 
 /**
@@ -150,6 +151,8 @@ export async function toolDraftReply(
 		 * paths so the row defaults to "user".
 		 */
 		createdBy?: "agent" | "user";
+		/** Answers for the owner to choose from; `body` is the first one. */
+		options?: DraftOptions;
 	},
 ): Promise<
 	| { status: "draft_saved"; draftId: string; message: string; draft: Record<string, string> }
@@ -201,6 +204,7 @@ export async function toolDraftReply(
 			email_references: null,
 			thread_id: threadId,
 			created_by: params.createdBy,
+			draft_options: params.options ? JSON.stringify(params.options) : null,
 		},
 		[],
 	);
@@ -216,6 +220,33 @@ export async function toolDraftReply(
 			body: params.isPlainText ? params.body.trim() : bodyHtml,
 		},
 	};
+}
+
+// ── offer_replies ──────────────────────────────────────────────────
+
+/** One draft that holds two or three different answers, for the owner to choose from. */
+export async function toolOfferReplies(
+	env: Env,
+	mailboxId: string,
+	params: { originalEmailId: string; to: string; subject: string } & DraftOptions,
+) {
+	const checked = await Promise.all(
+		params.options.map(async (o) => ({
+			label: o.label.trim().slice(0, 60),
+			body: (await verifyDraftForMailbox(env, mailboxId, o.body.trim())).trim(),
+		})),
+	);
+	const options = checked.filter((o) => o.label && o.body);
+	if (options.length === 0) return { error: "Draft verification failed. Please try again." };
+	return toolDraftReply(env, mailboxId, {
+		originalEmailId: params.originalEmailId,
+		to: params.to,
+		subject: params.subject,
+		body: options[0].body,
+		isPlainText: true,
+		createdBy: "agent",
+		options: options.length > 1 ? { question: params.question.trim().slice(0, 200), options } : undefined,
+	});
 }
 
 // ── draft_email (new email, not a reply) ───────────────────────────
@@ -558,6 +589,7 @@ export async function toolSendReply(
 				references.length > 0 ? JSON.stringify(references) : null,
 			thread_id: threadId,
 			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
+			created_by: "agent",
 			send_risk: sendRiskRecord(gate),
 		},
 		[],
@@ -686,6 +718,7 @@ export async function toolSendEmail(
 			email_references: null,
 			thread_id: messageId,
 			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
+			created_by: "agent",
 			send_risk: sendRiskRecord(gate),
 		},
 		sentAttachments,

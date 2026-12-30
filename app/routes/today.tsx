@@ -7,14 +7,17 @@
  */
 
 import { Banner, Button } from "@cloudflare/kumo";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { FollowUpInput, TodayResponse } from "shared/follow-up";
 import { formatListDate } from "shared/dates";
+import EmailPanel from "~/components/EmailPanel";
 import MailboxSplitView from "~/components/MailboxSplitView";
+import TaskPanel from "~/components/TaskPanel";
 import Shell from "~/components/phishsoc/Shell";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
-import type { PaneState } from "~/hooks/useBackLayer";
+import { type PaneState, useBackLayer } from "~/hooks/useBackLayer";
 import { useRememberOpen } from "~/hooks/useRememberOpen";
 import { useUIStore } from "~/hooks/useUIStore";
 import { useFeedback } from "~/lib/feedback";
@@ -53,28 +56,65 @@ export default function TodayRoute() {
 	}, [closePanel]);
 	useRememberOpen(mailboxId, selectedEmailId);
 
+	// Kept while it is open, so new mail or a refresh doesn't drop a half-written answer.
+	const [task, setTask] = useState<Item | null>(null);
+	const [showMail, setShowMail] = useState(false);
+	useBackLayer(showMail && selectedEmailId !== null, () => setShowMail(false));
+	const items = data ? [...data.needs_you, ...data.later] : [];
+	const same = (a: Item, b: Item) => a.mailbox === b.mailbox && a.thread_id === b.thread_id;
+	const opened =
+		selectedEmailId === null
+			? null
+			: task && task.email_id === selectedEmailId && task.mailbox === mailboxId
+				? task
+				: (items.find((i) => i.email_id === selectedEmailId && i.mailbox === mailboxId) ?? null);
+
 	const open = (item: Item) => {
+		setTask(item);
+		setShowMail(false);
 		setMailboxId(item.mailbox);
 		selectEmail(item.email_id);
 	};
-	const change = (item: Item, input: FollowUpInput) =>
+	/** Go on to the next person when this one is dealt with. */
+	const openNext = (after: Item) => {
+		const list = data?.needs_you ?? [];
+		const at = list.findIndex((i) => same(i, after));
+		const next = list[at + 1] ?? list.find((i) => !same(i, after));
+		if (next) open(next);
+		else closePanel();
+	};
+	const save = (item: Item, input: FollowUpInput, onSuccess?: () => void) =>
 		setFollowUp.mutate(
 			{ mailboxId: item.mailbox, threadId: item.thread_id, input },
-			{ onError: () => feedback.error("Couldn't save the follow-up.") },
+			{ onSuccess, onError: () => feedback.error("Couldn't save the follow-up.") },
 		);
+	const change = (item: Item, input: FollowUpInput) => {
+		save(item, input, () =>
+			feedback.undo(input.state === "done" ? "Done" : "Back tomorrow at 9 AM", () =>
+				save(item, { state: "todo", dueAt: null }),
+			),
+		);
+		if (opened && same(opened, item)) openNext(item);
+	};
+	const snooze = (item: Item) => change(item, { state: "todo", dueAt: morningIn(1).toISOString() });
+	const finish = (item: Item) => change(item, { state: "done" });
 
 	const row = (item: Item, later: boolean) => (
 		<li
 			key={`${item.mailbox}:${item.thread_id}`}
 			className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 md:px-6 ${
-				selectedEmailId === item.email_id && mailboxId === item.mailbox ? "bg-paper-3" : "hover:bg-paper-2"
+				opened && same(opened, item) ? "bg-paper-3" : "hover:bg-paper-2"
 			}`}
 		>
 			<button type="button" onClick={() => open(item)} className="min-w-0 flex-1 basis-56 text-left">
 				<div className="flex items-center gap-2">
 					<span className="truncate text-sm font-medium text-ink">{item.sender}</span>
 					<VerdictPill tone={later ? "muted" : item.reason === "replied" ? "accent" : "info"}>{reasonText(item)}</VerdictPill>
-					{item.has_draft && <span className="shrink-0 text-xs font-medium text-danger">Draft</span>}
+					{item.has_draft && (
+						<span className={`shrink-0 text-xs font-medium ${item.has_choice ? "text-suspect" : "text-safe"}`}>
+							{item.has_choice ? "Pick an answer" : "Reply ready"}
+						</span>
+					)}
 					<span className="ml-auto shrink-0 text-xs text-ink-3">{!later && item.date ? formatListDate(item.date) : ""}</span>
 				</div>
 				<div className="truncate text-sm text-ink">{item.subject || "(no subject)"}</div>
@@ -92,12 +132,12 @@ export default function TodayRoute() {
 						size="sm"
 						variant="ghost"
 						className="max-md:h-11"
-						onClick={() => change(item, { state: "todo", dueAt: morningIn(1).toISOString() })}
+						onClick={() => snooze(item)}
 					>
 						Tomorrow
 					</Button>
 				)}
-				<Button size="sm" variant="secondary" className="max-md:h-11" onClick={() => change(item, { state: "done" })}>
+				<Button size="sm" variant="secondary" className="max-md:h-11" onClick={() => finish(item)}>
 					Done
 				</Button>
 			</div>
@@ -112,6 +152,38 @@ export default function TodayRoute() {
 				selectedEmailId={selectedEmailId}
 				isComposing={isComposing}
 				mailboxId={mailboxId ?? undefined}
+				panel={
+					opened ? (
+						<>
+							{/* Stays mounted under the mail, so a half-written answer is still there after. */}
+							<div className={showMail ? "hidden" : "h-full"}>
+								<TaskPanel
+									key={`${opened.mailbox}:${opened.thread_id}`}
+									item={opened}
+									onShowMail={() => setShowMail(true)}
+									onLater={() => snooze(opened)}
+									onNoReply={() => finish(opened)}
+									onSent={() => openNext(opened)}
+									onBack={closePanel}
+								/>
+							</div>
+							{showMail && (
+								<div className="flex h-full flex-col">
+									<button
+										type="button"
+										onClick={() => setShowMail(false)}
+										className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line bg-raised px-4 text-sm text-ink-2 hover:text-ink md:px-6"
+									>
+										<ArrowLeftIcon size={16} /> Back to the answer
+									</button>
+									<div className="min-h-0 flex-1">
+										<EmailPanel emailId={opened.email_id} mailboxId={opened.mailbox} />
+									</div>
+								</div>
+							)}
+						</>
+					) : undefined
+				}
 			>
 				<div className="flex h-12 shrink-0 items-center justify-between gap-3 px-4 md:h-16 md:border-b md:border-line md:px-6">
 					<h1 className="pp-serif truncate text-[26px] leading-none text-ink">Today</h1>

@@ -66,6 +66,8 @@ export interface FollowUpItem {
 	set_by: string | null;
 	set_by_agent: boolean;
 	has_draft: boolean;
+	/** The draft holds several answers to choose from. */
+	has_choice: boolean;
 }
 
 export interface AgentAction {

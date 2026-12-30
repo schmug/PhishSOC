@@ -250,3 +250,14 @@ describe("the agent log", () => {
 		expect(_listAgentActionsImpl(sql, 0, 1000)).toHaveLength(500);
 	});
 });
+
+it("says when a draft holds several answers", () => {
+	const { sql, add } = setup();
+	add("a", "sent", 1);
+	add("b", "inbox", 3);
+	add("d", "draft", 4);
+	const item = () => _listFollowUpsImpl(sql, ms(5), true).now[0];
+	expect(item()).toMatchObject({ has_draft: true, has_choice: false });
+	sql.exec(`UPDATE emails SET draft_options = '{}' WHERE id = ?`, "d");
+	expect(item()).toMatchObject({ has_draft: true, has_choice: true });
+});

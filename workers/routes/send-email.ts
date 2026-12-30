@@ -18,7 +18,7 @@ import {
 import { parseSendEmailRequest } from "../lib/schemas";
 import { enforceSendRiskConfirmation, sendRiskRecord } from "../lib/send-risk-gate";
 import { assessSendRisk } from "../lib/send-risk-assess";
-import { resolveCreatedByFromDraft } from "../lib/send-risk-draft";
+import { resolveAuthor, resolveCreatedByFromDraft } from "../lib/send-risk-draft";
 import { requireMailbox, type MailboxContext } from "../lib/mailbox";
 import { Folders } from "../../shared/folders";
 
@@ -105,6 +105,7 @@ sendEmailRoutes.post("/emails", async (c) => {
 			{ key: "message-id", value: `<${outgoingMessageId}>` },
 		]),
 		send_risk: sendRiskRecord(gate),
+		created_by: await resolveAuthor(stub, draft_id, html || text || ""),
 	}, attachmentData);
 
 	c.executionCtx.waitUntil(

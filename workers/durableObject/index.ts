@@ -180,8 +180,12 @@ interface EmailData {
 	 * authored by the agent's draft_reply / draft_email tools, "user"
 	 * otherwise. Read by the outbound send-risk classifier to bump tier.
 	 * Omit to inherit the column default ("user") at the SQL layer.
+	 * On sent mail it says who wrote the text; the assistant learns the
+	 * owner's style from "user" (workers/lib/voice.ts).
 	 */
 	created_by?: "agent" | "user";
+	/** Answers to choose from, on a draft (JSON, shared/draft.ts). */
+	draft_options?: string | null;
 	/**
 	 * JSON `SendRiskRecord` for rows written to SENT (migration 32): the
 	 * send-risk gate decision that let this message out. Omit for inbound.
@@ -1072,6 +1076,7 @@ export class MailboxDO extends DurableObject<Env> {
 				raw_headers: email.raw_headers ?? null,
 				blocked_by_rule: email.blocked_by_rule ?? null,
 				created_by: email.created_by ?? "user",
+				draft_options: email.draft_options ?? null,
 				send_risk: email.send_risk ?? null,
 			})
 			.run();
@@ -1112,6 +1117,19 @@ export class MailboxDO extends DurableObject<Env> {
 
 	async putSendRiskLlmCache(key: string, verdict: CachedOutboundVerdict) {
 		_putSendRiskLlmCacheImpl(this.ctx.storage.sql as SqlLike, key, verdict, Date.now());
+	}
+
+	/** The newest mail a person typed here, forwards left out. */
+	async getTypedMail(limit: number): Promise<Array<{ date: string; body: string }>> {
+		return [
+			...this.ctx.storage.sql.exec<{ date: string; body: string }>(
+				`SELECT date, body FROM emails
+				 WHERE folder_id = ?1 AND created_by = 'user' AND body IS NOT NULL AND subject NOT LIKE 'Fwd:%'
+				 ORDER BY date DESC LIMIT ?2`,
+				Folders.SENT,
+				limit,
+			),
+		];
 	}
 
 	async setIntent(emailId: string, intent: Intent): Promise<void> {

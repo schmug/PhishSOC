@@ -12,6 +12,8 @@
 import { Hono } from "hono";
 import type { TodayResponse } from "../../shared/follow-up";
 import { FollowUpInput } from "../../shared/follow-up";
+import { DraftRequest } from "../../shared/draft";
+import { Folders } from "../../shared/folders";
 import { getAccessIdentity, type AccessVariables } from "../lib/access-identity";
 import { getMailboxStub } from "../lib/email-helpers";
 import { readInboxMailboxes } from "../lib/inbox-mailboxes";
@@ -22,6 +24,14 @@ import type { Env } from "../types";
 
 const ACTIONS_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_ACTIONS = 100;
+
+function verdictAction(raw: string | null | undefined): string | null {
+	try {
+		return raw ? (JSON.parse(raw) as { action?: string }).action ?? null : null;
+	} catch {
+		return null;
+	}
+}
 
 export const todayRoutes = new Hono<{ Bindings: Env }>();
 
@@ -93,6 +103,45 @@ followUpRoutes.put("/follow-ups/:threadId", async (c) => {
 	const name = getAccessIdentity(c)?.email ?? "You";
 	const ok = await c.var.mailboxStub.setFollowUp(mailboxId, c.req.param("threadId"), parsed.data, { name, agent: false });
 	return ok ? c.json({ ok: true }) : c.json({ error: "Conversation not found" }, 404);
+});
+
+/** Ask the assistant for a draft now, or for a change to the one there is. Replaces its earlier drafts. */
+followUpRoutes.post("/follow-ups/:threadId/draft", async (c) => {
+	const parsed = DraftRequest.safeParse(await c.req.json().catch(() => null));
+	if (!parsed.success) return c.json({ error: "Invalid request" }, 400);
+	const mailboxId = decodeURIComponent(c.req.param("mailboxId" as never) as string);
+	const threadId = c.req.param("threadId");
+	const stub = c.var.mailboxStub;
+	const { emailId, instruction, draft } = parsed.data;
+	const email = await stub.getEmail(emailId);
+	if (!email || (email.thread_id ?? email.id) !== threadId || email.folder_id === Folders.DRAFT || email.folder_id === Folders.SENT) {
+		return c.json({ error: "Email not found" }, 404);
+	}
+	if (verdictAction(email.security_verdict) !== "allow") {
+		return c.json({ error: "The security scan didn't clear this mail, so the assistant won't answer it." }, 409);
+	}
+	// The stub's own type is too deep for the compiler here.
+	const reader = stub as unknown as {
+		getThreadEmails(id: string): Promise<Array<{ id: string; folder_id: string; created_by: string | null }>>;
+	};
+	const drafts = async () =>
+		(await reader.getThreadEmails(threadId))
+			.filter((e) => e.folder_id === Folders.DRAFT && e.created_by === "agent")
+			.map((e) => e.id);
+	const before = await drafts();
+	const agent = c.env.EMAIL_AGENT.get(c.env.EMAIL_AGENT.idFromName(mailboxId)) as unknown as { fetch(r: Request): Promise<Response> };
+	const res = await agent.fetch(
+		new Request("https://agents/onNewEmail", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ mailboxId, emailId, sender: email.sender, subject: email.subject ?? "", threadId, instruction, draft }),
+		}),
+	);
+	if (!res.ok) console.error("draft request failed:", res.status);
+	const written = (await drafts()).filter((id) => !before.includes(id));
+	if (written.length === 0) return c.json({ error: "The assistant didn't write a draft. Its chat in this mailbox says why." }, 502);
+	for (const id of before) await stub.deleteEmail(id);
+	return c.json({ ok: true });
 });
 
 followUpRoutes.post("/agent-actions/:id/undo", async (c) => {

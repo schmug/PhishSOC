@@ -37,6 +37,7 @@ interface Conversation extends Partial<Omit<FollowUp, "thread_id">> {
 	last_inbox: string | null;
 	last_out: string | null;
 	has_draft: number;
+	has_choice: number;
 }
 
 function classify(c: Conversation, nowIso: string): { reason: FollowUpReason; later: boolean } | null {
@@ -85,7 +86,8 @@ export function _listFollowUpsImpl(
 				MAX(CASE WHEN e.folder_id NOT IN ('${Folders.SENT}', '${Folders.DRAFT}') THEN e.date END) AS last_in,
 				MAX(CASE WHEN e.folder_id = '${Folders.INBOX}' THEN e.date END) AS last_inbox,
 				MAX(CASE WHEN e.folder_id = '${Folders.SENT}' THEN e.date END) AS last_out,
-				MAX(e.folder_id = '${Folders.DRAFT}') AS has_draft
+				MAX(e.folder_id = '${Folders.DRAFT}') AS has_draft,
+				MAX(e.folder_id = '${Folders.DRAFT}' AND e.draft_options IS NOT NULL) AS has_choice
 			FROM picked p
 			JOIN emails e ON (e.thread_id = p.thread_id OR (e.thread_id IS NULL AND e.id = p.thread_id))
 				AND e.folder_id NOT IN ${JUNK}
@@ -125,6 +127,7 @@ export function _listFollowUpsImpl(
 			set_by: c.set_by ?? null,
 			set_by_agent: !!c.set_by_agent,
 			has_draft: !!c.has_draft,
+			has_choice: !!c.has_choice,
 		});
 	}
 	const newest = (a: FollowUpItem, b: FollowUpItem) => (b.date ?? "").localeCompare(a.date ?? "");
