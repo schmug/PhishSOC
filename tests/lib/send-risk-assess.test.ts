@@ -136,3 +136,30 @@ describe("assessSendRisk — flagged thread", () => {
 		expect(risk.reasons).toContain("Reply or forward of a message flagged as quarantined");
 	});
 });
+
+describe("an agent's answer to someone who wrote first", () => {
+	const verdict = (action: string) => JSON.stringify({ action, classification: { label: "safe" } });
+	const tier = async (originalVerdict: string | null, over: Partial<Parameters<typeof assessSendRisk>[2]> = {}) => {
+		const { stub } = stubReturning({ originalVerdict, original: { sender: "dana@acme.example", subject: "Hi", body: "Hi" } });
+		return (
+			await assessSendRisk(env, stub, {
+				mailboxId: MAILBOX_ID, to: "dana@acme.example", createdBy: "agent", channel: "api", originalRef: "e1", ...over,
+			})
+		).tier;
+	};
+
+	it("is Tier 1 when the scan allowed their mail", async () => {
+		expect(await tier(verdict("allow"))).toBe(1);
+	});
+
+	it("is Tier 2 for unscanned, tagged or flagged mail", async () => {
+		expect(await tier(null)).toBe(2);
+		expect(await tier(verdict("tag"))).toBe(2);
+		expect(await tier(verdict("quarantine"))).toBe(2);
+	});
+
+	it("is Tier 2 over MCP and to anyone else", async () => {
+		expect(await tier(verdict("allow"), { channel: "mcp" })).toBe(2);
+		expect(await tier(verdict("allow"), { to: "other@acme.example" })).toBe(2);
+	});
+});

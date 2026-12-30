@@ -55,6 +55,12 @@ export interface SendRiskContext {
 	knownDomains?: string[];
 	/** Verdict of the message this send replies to or forwards. */
 	thread?: { action?: string; label?: string } | null;
+	/**
+	 * Sender of the received message this send answers. Set only for API sends,
+	 * and only when the security scan allowed that message. An agent's draft
+	 * that goes to nobody else outside keeps Tier 1.
+	 */
+	answeredSender?: string;
 	/** Threat-intel feed matches for links in the body. */
 	feedHits?: Array<{ host: string; feedId: string; confirmed: boolean; derived?: boolean }>;
 	/** `attachment_policy.custom_blocklist_extensions` — treated as executables. */
@@ -93,7 +99,9 @@ export interface ClassifySendInput {
 	/**
 	 * Provenance of the draft (issue #266). When "agent", the computed tier is
 	 * bumped by +1 (capped at 2): a Tier-1 agent send (e.g. external recipient)
-	 * becomes Tier 2; Tier-0 stays Tier 0; Tier-2 stays Tier 2. Omitted /
+	 * becomes Tier 2; Tier-0 stays Tier 0; Tier-2 stays Tier 2. An answer to
+	 * someone who wrote first (`context.answeredSender`) is not bumped when the
+	 * external recipient is the only thing that raised it. Omitted /
 	 * "user" preserves the human-authored behavior. Agent drafts never get
 	 * established-correspondent trust.
 	 */
@@ -214,11 +222,14 @@ export function lookalikeAnchor(domain: string, anchors: string[], internalDomai
 export function classifySend(input: ClassifySendInput): SendRisk {
 	const reasons: string[] = [];
 	let tier: SendRiskTier = 0;
+	/** How many rules other than "external recipient" raised the tier. */
+	let otherRules = 0;
 	const ctx = input.context;
 	const now = ctx?.now ?? Date.now();
 
 	const raise = (t: SendRiskTier, reason: string) => {
 		reasons.push(reason);
+		otherRules++;
 		if (t > tier) tier = t;
 	};
 
@@ -278,6 +289,7 @@ export function classifySend(input: ClassifySendInput): SendRisk {
 			reasons.push(`External recipient(s) are established correspondents: ${sampleList(externalAddresses)}`);
 		} else {
 			raise(1, `External recipient(s): ${sampleList(external)}`);
+			otherRules--;
 		}
 
 		// ── First-time external recipients (informational) ───────────────
@@ -365,9 +377,15 @@ export function classifySend(input: ClassifySendInput): SendRisk {
 	// (already at the ceiling). The reason is emitted on every non-zero
 	// agent send so audit reviewers see provenance on Tier-2 keyword/macro
 	// drafts too, not just the bumped ones.
+	// Answering someone who wrote first is not bumped: it can only go back to
+	// them. Any other rule, or any other outside recipient, brings the bump back.
 	if (input.createdBy === "agent" && tier > 0) {
 		reasons.push("Agent-authored draft");
-		if (tier < 2) tier = 2;
+		const answered = extractAddress(ctx?.answeredSender ?? "");
+		const onlyAnswers =
+			otherRules === 0 && answered !== "" && external.length > 0 && external.every((r) => extractAddress(r) === answered);
+		if (onlyAnswers) reasons.push("Answers someone who wrote first");
+		else if (tier < 2) tier = 2;
 	}
 
 	return { tier, reasons };

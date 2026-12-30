@@ -49,7 +49,7 @@ endpoint and the send gate, so the tier the composer shows is the tier the gate 
 |---|---|---|
 | 0 | Internal-only recipients; external recipients who are all established correspondents *when opted in* (below) | No restriction |
 | 1 | External recipient, > 10 recipients, macro-enabled Office or disk-image attachment, lookalike/IDN link, bloom-only threat-intel link hit, reply/forward of a *tagged* message to an external recipient, reply/forward of a flagged (quarantined, blocked, phishing, or BEC) message to internal recipients only | WebAuthn step-up required |
-| 2 | BEC/credential keywords, executable or operator-blocklisted attachment, lookalike recipient domain, confirmed threat-intel link hit, reply/forward of a flagged message to an external recipient, or agent-authored Tier-1 | WebAuthn step-up required + composer confirm phrase |
+| 2 | BEC/credential keywords, executable or operator-blocklisted attachment, lookalike recipient domain, confirmed threat-intel link hit, reply/forward of a flagged message to an external recipient, or agent-authored Tier-1 (except an answer to someone who wrote first, below) | WebAuthn step-up required + composer confirm phrase |
 | LLM (raise only) | AI classifier on the text the user wrote: `victim_response` or `malicious_outbound` → 2; `data_exposure` → 2 to an external recipient, 1 internal-only; `suspicious` → 1; `safe` → no change. Timeout → `llm_unavailable` reason, no change; other model error → 1 | Final tier is `max(rules, LLM)`, then the agent bump |
 
 **Stateful signals.** The mailbox DO keeps a `recipient_graph` (migration 32): one
@@ -69,6 +69,12 @@ feeds it. It drives:
   MCP sends never get this trust. Off by default because step-up on every external
   send is what stops a stolen session from writing to the vendors the mailbox already
   knows.
+
+**Answers to someone who wrote first.** An agent-authored draft stays at Tier 1, so it
+takes the passkey but not the typed recipient, when all of these hold: it replies to a
+received message the security scan allowed, its only external recipient is that
+message's sender, no other rule raised the tier, and it is sent from the app or API.
+Agent drafts to anyone else, or that trip another rule, are still Tier 2.
 
 The flagged-thread rule reads the stored verdict of the message being replied to or
 forwarded (the route's email id, or `in_reply_to` on `POST /emails` and preflight).

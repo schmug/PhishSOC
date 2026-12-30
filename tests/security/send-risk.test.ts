@@ -252,3 +252,31 @@ describe("classifySend — createdBy: 'agent' bumps tier (issue #266)", () => {
 		expect(result.reasons.some((r) => r.includes("Agent-authored"))).toBe(true);
 	});
 });
+
+describe("classifySend: an agent's answer to someone who wrote first", () => {
+	const answer = (overrides: Partial<ClassifySendInput> = {}, context: ClassifySendInput["context"] = {}) =>
+		classifySend(
+			make({ to: "dana@external.com", createdBy: "agent", ...overrides, context: { answeredSender: "Dana <Dana@external.com>", ...context } }),
+		);
+
+	it("needs only the passkey", () => {
+		const result = answer({ cc: "colleague@internal.example" });
+		expect(result.tier).toBe(1);
+		expect(result.reasons).toContain("Agent-authored draft");
+		expect(result.reasons).toContain("Answers someone who wrote first");
+	});
+
+	it.each([
+		["another outside address in cc", { cc: "other@external.com" }, {}],
+		["another outside address in bcc", { bcc: "other@else.example" }, {}],
+		["a different address on the sender's domain", { to: "other@external.com" }, {}],
+		["no received message", {}, { answeredSender: undefined }],
+		["a macro attachment", { attachments: [{ filename: "a.docm" }] }, {}],
+		["a risky keyword", { body: "here are my bank details" }, {}],
+		["a suspicious AI verdict", {}, { llm: { label: "suspicious" as const, confidence: 0.6 } }],
+		["a failed AI check", {}, { llm: { label: "error" as const, confidence: 0 } }],
+		["a possible threat-feed link", {}, { feedHits: [{ host: "x.example", feedId: "f", confirmed: false }] }],
+	])("still needs the typed recipient with %s", (_name, overrides, context) => {
+		expect(answer(overrides, context).tier).toBe(2);
+	});
+});

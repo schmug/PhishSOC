@@ -154,13 +154,19 @@ export async function gatherSendContext(
 		m ? [{ host: urls[i].hostname, feedId: m.feedId, confirmed: m.confirmed, ...(m.derived ? { derived: true } : {}) }] : [],
 	);
 
+	const thread = parseThreadVerdict(rows?.originalVerdict);
+	// Only received mail has a verdict, so a message sent from here never counts.
+	const answeredSender =
+		input.channel === "api" && thread?.action === "allow" ? (rows?.original?.sender ?? undefined) : undefined;
+
 	const llm = await gatherLlmVerdict(env, stub, input, security?.send_risk, rows?.original ?? null);
 
 	return {
 		recipientHistory: rows ? Object.fromEntries(rows.recipients.map((r) => [r.address, r])) : undefined,
 		domainSendCounts: rows?.domainSendCounts,
 		knownDomains: rows?.knownDomains,
-		thread: parseThreadVerdict(rows?.originalVerdict),
+		thread,
+		...(answeredSender ? { answeredSender } : {}),
 		feedHits,
 		customBlockedExtensions: security?.attachment_policy?.custom_blocklist_extensions ?? [],
 		trustKnownRecipients: input.channel === "api" && security?.send_risk?.trust_known_recipients === true,
