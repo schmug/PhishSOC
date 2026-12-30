@@ -74,6 +74,7 @@ function makeWorld(access = "full", vars: Record<string, string> = {}) {
 		checkSendRateLimit: async () => null,
 		consumeJti: async (j: string) => !jtis.has(j) && !!jtis.add(j),
 		getSendContext: async () => ({ recipients: [], domainSendCounts: {}, knownDomains: [], originalVerdict: null, original: null }),
+		claimConversation: async () => ({ status: "claimed" }),
 		getEmail: async (id: string) =>
 			id === "orig"
 				? { id, message_id: "orig@else.org", thread_id: "t1", sender: "a@else.org", date: "2026-01-01", body: "Hello there" }
@@ -407,7 +408,7 @@ describe("approving", () => {
 
 	it("keeps the quoted original and the threading on a reply", async () => {
 		const w = makeWorld();
-		const { requestId } = await w.mcp("send_reply", { ...MAIL, originalEmailId: "orig" });
+		const { requestId } = await w.mcp("send_reply", { agent: "Support desk", ...MAIL, originalEmailId: "orig" });
 		const { request } = (await (await w.http(`/${requestId}`)).json()) as { request: { body: string; to: string } };
 		expect(request.body).toContain("Hello there");
 		const token = await w.mint({ to: MAIL.to, subject: MAIL.subject, body: request.body });
@@ -507,7 +508,7 @@ describe("not sending", () => {
 
 	it("turns into a draft and closes the request", async () => {
 		const w = makeWorld();
-		const { requestId } = await w.mcp("send_reply", { ...MAIL, originalEmailId: "orig" });
+		const { requestId } = await w.mcp("send_reply", { agent: "Support desk", ...MAIL, originalEmailId: "orig" });
 		const res = await w.post(`/${requestId}/edit`);
 		const { draftId } = (await res.json()) as { draftId: string };
 		expect(w.rows).toHaveLength(1);

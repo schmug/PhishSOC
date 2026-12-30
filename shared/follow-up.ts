@@ -21,6 +21,46 @@ export const FollowUpInput = z.object({
 });
 export type FollowUpInput = z.infer<typeof FollowUpInput>;
 
+/** An agent keeps a conversation this long after it last claimed, drafted or asked to send. */
+export const CLAIM_TTL_MS = 2 * 60 * 60 * 1000;
+
+/** Names that every agent could give, so they wouldn't tell two apart. */
+const SHARED_NAMES = /^(?:(?:claude|anthropic|opus|sonnet|haiku|fable|chatgpt|codex|cursor|ai|llm|code|desktop|web|app|client|assistant|agent|bot|mcp)\b\W*)+$/i;
+
+/** The name an agent answers under, which tells it apart from the others. */
+export const AgentName = z
+	.string("Give the name of your role, such as Support desk")
+	.transform((v) => v.replace(/[^\p{L}\p{N} @._-]/gu, "").replace(/\s+/g, " ").trim())
+	.pipe(
+		z
+			.string()
+			.min(2, "Give the name of your role, such as Support desk")
+			.max(40)
+			.refine((v) => !SHARED_NAMES.test(v), "Give the name of your role, such as Support desk, not of the assistant"),
+	);
+
+/** The agent that is answering a conversation. */
+export interface Claim {
+	agent: string;
+	/** Null while its answer waits for a person's approval. */
+	expires_at: string | null;
+}
+
+export type ClaimResult =
+	| {
+			status: "claimed";
+			thread_id: string;
+			until: string;
+			has_draft: boolean;
+			already_answered: boolean;
+			awaiting_approval: boolean;
+			/** What was last set, unless they wrote again since. Without it an agent would redo a finished conversation. */
+			follow_up: { state: FollowUpState; note: string; set_by: string; updated_at: string } | null;
+	  }
+	/** `until` is null while an answer waits for a person's approval. */
+	| { status: "held"; by: string; until: string | null }
+	| { status: "not_found" };
+
 /** What is stored for one conversation. */
 export interface FollowUp {
 	thread_id: string;
@@ -66,6 +106,8 @@ export interface FollowUpItem {
 	set_by: string | null;
 	set_by_agent: boolean;
 	has_draft: boolean;
+	/** The agent answering it now. */
+	claimed_by: string | null;
 }
 
 export interface AgentAction {

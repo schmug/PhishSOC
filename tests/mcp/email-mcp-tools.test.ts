@@ -23,6 +23,7 @@ import { EmailMCP } from "../../workers/mcp/index";
 
 const EXPECTED_TOOLS = [
 	"check_mail",
+	"claim_conversation",
 	"create_draft",
 	"delete_email",
 	"draft_reply",

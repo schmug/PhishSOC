@@ -387,6 +387,8 @@ export class EmailAgent extends AIChatAgent<any> {
 			return;
 		}
 		const env = this.env as Env;
+		// An outside agent is answering this conversation, so a second draft would only confuse.
+		if (await getMailboxStub(env, emailData.mailboxId).getClaim(emailData.threadId)) return;
 		const workersai = createWorkersAI({ binding: env.AI });
 		const tools = createEmailTools(env, emailData.mailboxId);
 		const settings = await resolveMailboxSettings(env, emailData.mailboxId);

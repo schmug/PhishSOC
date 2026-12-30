@@ -87,7 +87,8 @@ import {
 	type FollowUpSetter,
 	type NewAgentAction,
 } from "./follow-ups";
-import type { FollowUpInput } from "../../shared/follow-up";
+import { _claimImpl, _clearClaimImpl, _getClaimImpl, _releaseClaimImpl, type ClaimTarget } from "./claims";
+import type { ClaimResult, FollowUpInput } from "../../shared/follow-up";
 import { pushDueFollowUps } from "../lib/push-notify";
 import { _withSnippets, plainSnippet } from "./snippets";
 import {
@@ -2605,6 +2606,23 @@ export class MailboxDO extends DurableObject<Env> {
 		await this.ctx.storage.put("mailbox_id", mailboxId);
 		await this.#scheduleReminder();
 		return true;
+	}
+
+	/** Which agent is answering a conversation, see claims.ts. */
+	async getClaim(threadId: string) {
+		return _getClaimImpl(this.ctx.storage.sql as SqlLike, threadId, Date.now());
+	}
+
+	async claimConversation(targets: ClaimTarget[], agent: string): Promise<ClaimResult> {
+		return _claimImpl(this.ctx.storage.sql as SqlLike, targets, agent, Date.now());
+	}
+
+	async releaseClaim(threadId: string, agent: string): Promise<boolean> {
+		return _releaseClaimImpl(this.ctx.storage.sql as SqlLike, threadId, agent, Date.now());
+	}
+
+	async clearClaim(threadId: string): Promise<void> {
+		_clearClaimImpl(this.ctx.storage.sql as SqlLike, threadId);
 	}
 
 	async getActionTarget(emailId: string) {

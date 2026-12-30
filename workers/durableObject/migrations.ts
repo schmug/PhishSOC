@@ -872,6 +872,17 @@ export const mailboxMigrations: Migration[] = [
         `,
 	},
 	{
+		// Which agent is answering a conversation, see claims.ts.
+		name: "44_conversation_claims",
+		sql: `
+            CREATE TABLE IF NOT EXISTS conversation_claims (
+                thread_id  TEXT PRIMARY KEY,
+                agent      TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+        `,
+	},
+	{
 		// What the sender wants, see workers/security/intent.ts.
 		name: "45_email_intent",
 		sql: `ALTER TABLE emails ADD COLUMN intent TEXT;`,
