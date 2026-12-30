@@ -39,7 +39,7 @@ import {
 	toolSearchEmails,
 } from "../lib/tools";
 import { voicePrompt, writingSamples } from "../lib/voice";
-import { MAX_DRAFT_OPTIONS } from "../../shared/draft";
+import { assistantAuthor, BUILT_IN_ASSISTANT, MAX_DRAFT_OPTIONS } from "../../shared/draft";
 import type { Env } from "../types";
 
 // AI SDK v6 changed tool() overloads significantly. We define tools as plain
@@ -107,8 +107,8 @@ function resolveSystemPrompt(prompt: string | undefined): string {
 	return DEFAULT_SYSTEM_PROMPT;
 }
 
-function createEmailTools(env: Env, mailboxId: string) {
-	const actor = "Assistant";
+function createEmailTools(env: Env, mailboxId: string, model: string) {
+	const actor = BUILT_IN_ASSISTANT;
 	const draft = { actor, action: "draft" as const, created: (r: object) => (r as { draftId?: string }).draftId };
 	return {
 		list_emails: defineTool({
@@ -192,6 +192,7 @@ function createEmailTools(env: Env, mailboxId: string) {
 					body,
 					isPlainText: true,
 					createdBy: "agent",
+					draftedBy: assistantAuthor(model),
 				}));
 			},
 		}),
@@ -225,6 +226,7 @@ function createEmailTools(env: Env, mailboxId: string) {
 					isPlainText: true,
 					runVerifyDraft: true,
 					createdBy: "agent",
+					draftedBy: assistantAuthor(model),
 				}));
 			},
 		}),
@@ -281,7 +283,7 @@ Use offer_replies instead of draft_reply when a good answer depends on something
 Never make up a fact, the cause of a problem, what happened to someone's data, a date, a price or a promise.`;
 
 /** Only for mail being answered right now, so the model can't choose who gets the answer. */
-function createOfferReplies(env: Env, mailboxId: string, email: { emailId: string; sender: string; subject: string }) {
+function createOfferReplies(env: Env, mailboxId: string, email: { emailId: string; sender: string; subject: string }, model: string) {
 	return defineTool({
 		description:
 			"Save two or three different replies to this email for the owner to choose from, when only the owner can decide the answer. This does NOT send.",
@@ -301,9 +303,10 @@ function createOfferReplies(env: Env, mailboxId: string, email: { emailId: strin
 			logged(
 				env,
 				mailboxId,
-				{ actor: "Assistant", action: "draft", created: (r: object) => (r as { draftId?: string }).draftId },
+				{ actor: BUILT_IN_ASSISTANT, action: "draft", created: (r: object) => (r as { draftId?: string }).draftId },
 				() =>
 					toolOfferReplies(env, mailboxId, {
+						draftedBy: assistantAuthor(model),
 						originalEmailId: email.emailId,
 						to: email.sender,
 						subject: /^re:/i.test(email.subject) ? email.subject : `Re: ${email.subject}`,
@@ -322,8 +325,8 @@ export class EmailAgent extends AIChatAgent<any> {
 		const env = this.env as Env;
 		const mailboxId = this.name;
 		const workersai = createWorkersAI({ binding: env.AI });
-		const tools = createEmailTools(env, mailboxId);
 		const settings = await resolveMailboxSettings(env, mailboxId);
+		const tools = createEmailTools(env, mailboxId, settings.agentModel);
 		const systemPrompt = resolveSystemPrompt(settings.agentSystemPrompt) + voicePrompt(await writingSamples(env, mailboxId));
 
 		const result = streamText({
@@ -445,11 +448,11 @@ export class EmailAgent extends AIChatAgent<any> {
 		if (!emailData.requested && (await getMailboxStub(env, emailData.mailboxId).getClaim(emailData.threadId))) return;
 		const workersai = createWorkersAI({ binding: env.AI });
 		const { instruction } = emailData;
-		const tools = {
-			...createEmailTools(env, emailData.mailboxId),
-			...(instruction ? {} : { offer_replies: createOfferReplies(env, emailData.mailboxId, emailData) }),
-		};
 		const settings = await resolveMailboxSettings(env, emailData.mailboxId);
+		const tools = {
+			...createEmailTools(env, emailData.mailboxId, settings.agentModel),
+			...(instruction ? {} : { offer_replies: createOfferReplies(env, emailData.mailboxId, emailData, settings.agentModel) }),
+		};
 
 		// Pre-read the email and thread so the agent has full context
 		// without needing to waste tool calls discovering it
@@ -694,11 +697,12 @@ Based on the email content and thread context above, draft a reply${instruction 
 							email_references: null,
 							thread_id: emailData.threadId,
 							created_by: "agent",
+							drafted_by: assistantAuthor(settings.agentModel),
 						},
 						[],
 					);
 					await draftStub
-						.recordAgentAction({ actor: "Assistant", action: "draft", emailId: draftId })
+						.recordAgentAction({ actor: BUILT_IN_ASSISTANT, action: "draft", emailId: draftId })
 						.catch((e: unknown) => console.error("agent log failed:", (e as Error).message));
 					// Inline text saved as draft
 				}

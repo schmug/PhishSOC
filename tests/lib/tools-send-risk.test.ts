@@ -555,7 +555,7 @@ const DRAFT_ID = "draft-email-1";
 function makeUpdateDraftStub(
 	initialCc: string | null,
 	initialBcc: string | null,
-	overrides: { folder_id?: string; created_by?: "agent" | "user" } = {},
+	overrides: { folder_id?: string; created_by?: "agent" | "user"; drafted_by?: string | null } = {},
 ) {
 	const savedEmails: unknown[] = [];
 	const deletedIds: string[] = [];
@@ -563,6 +563,7 @@ function makeUpdateDraftStub(
 		id: DRAFT_ID,
 		folder_id: overrides.folder_id ?? "draft",
 		created_by: overrides.created_by ?? "user",
+		drafted_by: overrides.drafted_by ?? null,
 		subject: "Existing Subject",
 		sender: MAILBOX_ID.toLowerCase(),
 		recipient: "recip@internal.example",
@@ -658,6 +659,17 @@ describe("toolUpdateDraft — drafts only, provenance kept", () => {
 		});
 		const row = stub._savedEmails[0] as { created_by: string };
 		expect(row.created_by).toBe("agent");
+	});
+
+	it("names the AI that wrote the text there now", async () => {
+		const update = async (params: object, drafted_by: string | null) => {
+			const stub = makeUpdateDraftStub(null, null, { created_by: "agent", drafted_by });
+			await toolUpdateDraft(makeEnv(stub as any), MAILBOX_ID, { draftId: DRAFT_ID, createdBy: "agent", draftedBy: "Press desk", ...params });
+			return (stub._savedEmails[0] as { drafted_by: string | null }).drafted_by;
+		};
+		expect(await update({ subject: "Edited" }, "Support desk")).toBe("Support desk");
+		expect(await update({ bodyHtml: "<p>New</p>" }, "Support desk")).toBe("Press desk");
+		expect(await update({ subject: "Edited" }, null)).toBe("Press desk");
 	});
 
 	it("keeps a user draft user-authored after a user edit", async () => {

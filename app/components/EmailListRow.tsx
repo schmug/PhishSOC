@@ -17,6 +17,8 @@ import {
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { formatListDate } from "shared/dates";
+import { aiAuthor, shortAiAuthor } from "shared/draft";
+import { Folders } from "shared/folders";
 import SenderAvatar from "~/components/SenderAvatar";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { verdictActionToPill } from "~/components/phishsoc/verdict";
@@ -78,8 +80,10 @@ export default function EmailListRow({
 		!email.participants || !email.participants.includes(",") ? email.sender.split("@")[1] : undefined;
 	// Flagged mail shows its warning only, and a plain message needs no label.
 	const intent = flagged || email.intent === "personal" ? null : intentLabel(email.intent);
+	const author = email.folder_id === Folders.DRAFT ? aiAuthor(email) : null;
+	const draftAuthor = { drafted_by: email.draft_author };
 	const hasMeta =
-		!!mailboxLabel || !!email.has_draft || !!email.needs_reply || !!flagged || !!intent;
+		!!mailboxLabel || !!author || !!email.has_draft || !!email.needs_reply || !!flagged || !!intent;
 
 	return (
 		<div className="relative overflow-hidden border-b border-line" {...handlers}>
@@ -159,8 +163,16 @@ export default function EmailListRow({
 					<div className="col-span-2 mt-1.5 flex min-w-0 items-center gap-2 @3xl:order-2 @3xl:col-span-1 @3xl:col-start-3 @3xl:mt-0 @3xl:max-w-[340px]">
 						<EmailVerdictPill email={email} />
 						{intent && <span className="shrink-0 text-[12px] text-ink-2">{intent}</span>}
+						{author && (
+							<span data-testid="row-author" title={`Drafted by ${author}`} className="min-w-0 truncate text-[12px] text-ink-2">
+								By {author}
+							</span>
+						)}
 						{email.has_draft && (
-							<span className="shrink-0 text-[12px] font-medium text-accent">Draft</span>
+							<span title={aiAuthor(draftAuthor) ?? undefined} className="max-w-[70%] shrink-0 truncate text-[12px] text-ink-2">
+								<span className="font-medium text-accent">Draft</span>
+								{email.draft_author && ` by ${shortAiAuthor(draftAuthor)}`}
+							</span>
 						)}
 						{email.needs_reply && !email.has_draft && (
 							<span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ink-2">

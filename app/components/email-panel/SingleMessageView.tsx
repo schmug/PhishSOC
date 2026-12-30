@@ -3,6 +3,7 @@
 //     https://opensource.org/licenses/Apache-2.0
 
 import { useState } from "react";
+import { draftedByText } from "shared/draft";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
 import SenderAvatar from "~/components/SenderAvatar";
@@ -28,6 +29,7 @@ export default function SingleMessageView({
 	hideVerdict,
 }: SingleMessageViewProps) {
 	const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
+	const draftedBy = draftedByText(email);
 	const isFlagged = isFlaggedMail(email.security_verdict);
 
 	return (
@@ -43,6 +45,7 @@ export default function SingleMessageView({
 						<span aria-hidden>·</span>
 						<span>{formatDetailDate(email.date)}</span>
 					</div>
+					{draftedBy && <div className="mt-0.5 break-words text-[13px] text-ink-2">{draftedBy}</div>}
 				</div>
 			</div>
 

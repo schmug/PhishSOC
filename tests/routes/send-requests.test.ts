@@ -335,7 +335,7 @@ describe("approving", () => {
 		});
 		const { folder, email } = w.rows[0];
 		expect(folder).toBe("sent");
-		expect(email).toMatchObject({ id: requestId, created_by: "agent", body: MAIL.bodyHtml });
+		expect(email).toMatchObject({ id: requestId, created_by: "agent", drafted_by: expect.any(String), body: MAIL.bodyHtml });
 		expect(JSON.parse(email.send_risk as string)).toMatchObject({
 			confirmed: true,
 			approval: { approved_by: PERSON.email, requested_by: null },
@@ -514,7 +514,7 @@ describe("not sending", () => {
 		expect(w.rows).toHaveLength(1);
 		expect(w.rows[0]).toMatchObject({
 			folder: "draft",
-			email: { id: draftId, in_reply_to: "orig", thread_id: "t1", recipient: MAIL.to, created_by: "agent" },
+			email: { id: draftId, in_reply_to: "orig", thread_id: "t1", recipient: MAIL.to, created_by: "agent", drafted_by: "Support desk" },
 		});
 		expect(await w.mcp("get_send_request", { requestId })).toMatchObject({ status: "edited" });
 		expect(send).not.toHaveBeenCalled();

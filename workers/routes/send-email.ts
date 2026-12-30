@@ -105,7 +105,7 @@ sendEmailRoutes.post("/emails", async (c) => {
 			{ key: "message-id", value: `<${outgoingMessageId}>` },
 		]),
 		send_risk: sendRiskRecord(gate),
-		created_by: await resolveAuthor(stub, draft_id, html || text || ""),
+		...(await resolveAuthor(stub, draft_id, html || text || "")),
 	}, attachmentData);
 
 	c.executionCtx.waitUntil(

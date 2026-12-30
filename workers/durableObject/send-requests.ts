@@ -55,6 +55,8 @@ export interface SendRequestMessage {
 	requestedBy: string | null;
 	/** The agent that wrote a reply. It keeps the conversation until a person decides (claims.ts). */
 	agent?: string;
+	/** The AI that wrote the mail, for people to read. Missing on requests from before it was kept. */
+	draftedBy?: string;
 }
 
 export interface SendRequest extends SendRequestMessage {

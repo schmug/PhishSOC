@@ -10,7 +10,7 @@ import { Button, Input } from "@cloudflare/kumo";
 import { ArrowLeftIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { formatListDate } from "shared/dates";
-import { parseDraftOptions, replyText, splitQuote } from "shared/draft";
+import { draftedByText, parseDraftOptions, replyText, splitQuote } from "shared/draft";
 import type { TodayResponse } from "shared/follow-up";
 import { Folders } from "shared/folders";
 import LoadError from "~/components/LoadError";
@@ -151,7 +151,7 @@ export default function TaskPanel({
 					)}
 					{!flagged && draft && draft.created_by !== "agent" && (
 						<div className="flex w-full max-w-[640px] flex-col gap-2 self-end rounded-lg bg-accent-tint px-4 py-3">
-							<div className="text-[13px] text-accent">A draft you started</div>
+							<div className="text-[13px] text-accent">{draftedByText(draft) ?? "A draft you started"}</div>
 							<p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-ink">{replyText(draft.body ?? "")}</p>
 							<div>
 								<Button
@@ -358,6 +358,7 @@ function ReplyBox({
 						Your answer to {recipients.join(", ")}
 						{draft.cc ? `, cc ${draft.cc}` : ""}
 					</label>
+					<div className="-mt-1 break-words text-[13px] text-ink-2">{draftedByText(draft)}</div>
 					<textarea
 						id="task-reply"
 						value={text}

@@ -84,6 +84,8 @@ export interface SendRequestInput {
 	requestedBy: string | null;
 	/** The agent that wrote a reply. */
 	agent?: string;
+	/** The AI that wrote the mail, for people to read. */
+	draftedBy?: string;
 }
 
 export type SendRequestResult =
@@ -194,6 +196,7 @@ export async function requestSend(
 		dedupeKey,
 		requestedBy: input.requestedBy,
 		...(input.agent ? { agent: input.agent } : {}),
+		...(input.draftedBy ? { draftedBy: input.draftedBy } : {}),
 	});
 	if (!created.ok || created.existed) {
 		await deleteRequestAttachments(env, { id, attachments });
@@ -338,6 +341,7 @@ export async function approveSendRequest(
 		thread_id: request.threadId,
 		message_id: assignedMessageId(sent?.messageId) ?? `${id}@${mailboxId.split("@")[1]}`,
 		created_by: "agent" as const,
+		drafted_by: request.draftedBy ?? request.agent ?? null,
 		send_risk: sendRiskRecord(gate, {
 			requested_by: request.requestedBy,
 			approved_by: approver,

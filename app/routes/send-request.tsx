@@ -3,6 +3,7 @@
 import { Banner, Button, Input } from "@cloudflare/kumo";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { aiAuthor } from "shared/draft";
 import EmailIframe from "~/components/EmailIframe";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import SendRiskReasons from "~/components/SendRiskReasons";
@@ -128,7 +129,7 @@ function RequestView({ mailboxId, request }: { mailboxId: string; request: SendR
 				<Field label="To" value={recipientList(request.to).join(", ")} />
 				<Field label="Cc" value={recipientList(request.cc).join(", ")} />
 				<Field label="Bcc" value={recipientList(request.bcc).join(", ")} />
-				<Field label="Asked by" value={`An AI client${request.requestedBy ? ` signed in as ${request.requestedBy}` : ""}`} />
+				<Field label="Asked by" value={`${aiAuthor({ drafted_by: request.draftedBy ?? request.agent }) ?? "An AI client"}${request.requestedBy ? ` signed in as ${request.requestedBy}` : ""}`} />
 				<Field label="Asked" value={new Date(request.createdAt).toLocaleString()} />
 				{pending ? (
 					<Field label="Expires" value={new Date(request.expiresAt).toLocaleString()} />

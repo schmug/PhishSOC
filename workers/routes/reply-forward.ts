@@ -106,7 +106,7 @@ export async function handleReplyEmail(c: AppContext) {
 				...(references.length > 0 ? [{ key: "references", value: references.map((r: string) => `<${r}>`).join(" ") }] : []),
 			]),
 			send_risk: sendRiskRecord(gate),
-			created_by: await resolveAuthor(stub, draft_id, html || text || ""),
+			...(await resolveAuthor(stub, draft_id, html || text || "")),
 		},
 		attachmentData,
 	);
@@ -217,7 +217,7 @@ export async function handleForwardEmail(c: AppContext) {
 				{ key: "message-id", value: `<${outgoingMessageId}>` },
 			]),
 			send_risk: sendRiskRecord(gate),
-			created_by: await resolveAuthor(stub, draft_id, html || text || ""),
+			...(await resolveAuthor(stub, draft_id, html || text || "")),
 		},
 		attachmentData,
 	);

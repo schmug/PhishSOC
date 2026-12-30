@@ -892,6 +892,19 @@ export const mailboxMigrations: Migration[] = [
 		name: "46_draft_options",
 		sql: `ALTER TABLE emails ADD COLUMN draft_options TEXT;`,
 	},
+	{
+		// Which AI wrote a draft or a sent mail. The agent log still names the author of recent ones.
+		name: "47_drafted_by",
+		sql: `
+            ALTER TABLE emails ADD COLUMN drafted_by TEXT;
+            UPDATE emails SET drafted_by = (
+                SELECT a.actor FROM agent_actions a
+                WHERE a.email_id = emails.id AND a.action IN ('draft', 'send')
+                ORDER BY a.id DESC LIMIT 1
+            )
+            WHERE created_by = 'agent';
+        `,
+	},
 ];
 
 /**

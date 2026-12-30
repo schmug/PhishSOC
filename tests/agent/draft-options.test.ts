@@ -34,7 +34,7 @@ vi.mock("../../workers/lib/email-helpers", async (original) => ({
 		recordAgentAction: async () => {},
 	}),
 }));
-vi.mock("../../workers/lib/mailbox-settings", () => ({ resolveMailboxSettings: async () => ({ agentModel: "m" }) }));
+vi.mock("../../workers/lib/mailbox-settings", () => ({ resolveMailboxSettings: async () => ({ agentModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214" }) }));
 
 const mail = { mailboxId: "a@x.test", emailId: "e1", sender: "x@y.test", subject: "Video", threadId: "t1" };
 const run = async (extra = {}) => {
@@ -58,7 +58,7 @@ describe("drafting an answer", () => {
 		expect(createEmail).toHaveBeenCalledTimes(1);
 		const [folder, draft] = createEmail.mock.calls[0];
 		expect(folder).toBe("draft");
-		expect(draft).toMatchObject({ recipient: "x@y.test", subject: "Re: Video", in_reply_to: "e1", created_by: "agent" });
+		expect(draft).toMatchObject({ recipient: "x@y.test", subject: "Re: Video", in_reply_to: "e1", created_by: "agent", drafted_by: "PhishSOC assistant on deepseek-v4.1-flash-1214" });
 		expect(draft.body).toContain("Deal.");
 		expect(JSON.parse(draft.draft_options)).toEqual({ question: "Pay $400?", options });
 	});

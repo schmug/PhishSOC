@@ -9,6 +9,7 @@ import type { MailboxInbound, CatchallInbound } from "./providers/types";
 import { attachmentObjectKey, MAX_ATTACHMENTS_PER_EMAIL, type StoredAttachment } from "./lib/attachments";
 import { isMailCheckMailbox, listMailboxes } from "./lib/email-helpers";
 import { handleReplyEmail, handleForwardEmail } from "./routes/reply-forward";
+import { draftAuthorName } from "../shared/draft";
 import { Folders } from "../shared/folders";
 import type { Env } from "./types";
 import { requireMailbox, type MailboxContext } from "./lib/mailbox";
@@ -1573,6 +1574,9 @@ app.post("/api/v1/mailboxes/:mailboxId/drafts", async (c: AppContext) => {
 	const mailboxId = c.req.param("mailboxId")!;
 	const { to, cc, bcc, subject, body, in_reply_to, thread_id, draft_id } = DraftBody.parse(await c.req.json());
 	const stub = c.var.mailboxStub;
+	// An AI's draft that a person changes still says who wrote it first.
+	const old = draft_id ? await stub.getEmail(draft_id) : null;
+	const draftedBy = old?.folder_id === Folders.DRAFT ? draftAuthorName(old) : null;
 	if (draft_id) await stub.deleteEmail(draft_id); // not atomic — create-then-delete would be safer
 	const messageId = crypto.randomUUID();
 	const now = new Date().toISOString();
@@ -1580,7 +1584,7 @@ app.post("/api/v1/mailboxes/:mailboxId/drafts", async (c: AppContext) => {
 		id: messageId, subject: subject || "", sender: mailboxId.toLowerCase(),
 		recipient: (to || "").toLowerCase(), cc: cc?.toLowerCase() || null, bcc: bcc?.toLowerCase() || null,
 		date: now, body, in_reply_to: in_reply_to || null, email_references: null,
-		thread_id: thread_id || in_reply_to || messageId,
+		thread_id: thread_id || in_reply_to || messageId, drafted_by: draftedBy,
 	}, []);
 	return c.json({ id: messageId, status: "draft", subject: subject || "", recipient: to || "", date: now }, 201);
 });
