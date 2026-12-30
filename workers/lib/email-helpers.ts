@@ -32,17 +32,23 @@ export function getMailboxStub(
 
 // ── Mailbox Listing ────────────────────────────────────────────────
 
+/** The hourly mail check's own mailbox. See mail-check.ts. */
+export const MAIL_CHECK_LOCALPART = "phishsoc-mail-check";
+
+export const isMailCheckMailbox = (id: string) => id.startsWith(`${MAIL_CHECK_LOCALPART}@`);
+
 /**
- * List all mailboxes from R2 bucket metadata.
+ * List all mailboxes from R2 bucket metadata. Leaves out the mail check's
+ * mailbox, which nobody should see in a list, a search, Today or MCP.
  */
 export async function listMailboxes(
 	bucket: R2Bucket,
 ): Promise<{ id: string; email: string }[]> {
 	const list = await bucket.list({ prefix: "mailboxes/" });
-	return list.objects.map((obj) => {
-		const id = obj.key.replace("mailboxes/", "").replace(".json", "");
-		return { id, email: id };
-	});
+	return list.objects
+		.map((obj) => obj.key.replace("mailboxes/", "").replace(".json", ""))
+		.filter((id) => !isMailCheckMailbox(id))
+		.map((id) => ({ id, email: id }));
 }
 
 // ── Sender Validation ──────────────────────────────────────────────

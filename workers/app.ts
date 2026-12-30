@@ -20,6 +20,8 @@ import { receiveGatewayPassthrough } from "./lib/gateway-receive";
 import { EmailMCP } from "./mcp";
 import { refreshAllFeeds } from "./intel/feeds";
 import { pollSidecarMailboxes, reapSidecarBodies } from "./providers/workspace";
+import { isMailCheckMailbox } from "./lib/email-helpers";
+import { mailCheckResponse, receiveMailCheck, sendMailCheck } from "./lib/mail-check";
 import { deleteExpiredChallenges } from "./lib/webauthn-store";
 import { webauthnRoute } from "./routes/webauthn";
 import {
@@ -68,6 +70,10 @@ const app = new Hono<{ Bindings: Env; Variables: AccessVariables }>();
 
 // Global security headers
 app.use("*", secureHeaders(SECURITY_HEADER_OPTIONS));
+
+// Public on purpose, so it sits before the Access check: an outside monitor
+// reads it. It returns only "ok" or "failing". See docs/mail-check.md.
+app.get("/mail-check", (c) => mailCheckResponse(c.env));
 
 // Cloudflare Access JWT validation middleware (production only)
 app.use("*", async (c, next) => {
@@ -195,6 +201,8 @@ export default {
 				await receiveCatchall(normalized, env, ctx);
 			} else if (normalized.kind === "gateway") {
 				await receiveGatewayPassthrough(normalized, env, ctx);
+			} else if (isMailCheckMailbox(normalized.mailboxId)) {
+				await receiveMailCheck(normalized, env, ctx, receiveEmail);
 			} else {
 				applyBlockedOutcome(event, await receiveEmail(normalized, env, ctx));
 			}
@@ -228,6 +236,12 @@ export default {
 			);
 			return;
 		}
+
+		// Hourly mail check. A failed send needs no alert of its own: the outside
+		// monitor alerts when no check has passed. See mail-check.ts.
+		ctx.waitUntil(
+			sendMailCheck(env).catch((e) => console.error("mail check: send failed:", (e as Error).message)),
+		);
 
 		ctx.waitUntil(
 			refreshAllFeeds(env).then(
