@@ -191,6 +191,7 @@ function resolveFeeds(
 			headers: Object.keys(headers).length > 0 ? headers : undefined,
 			// The key only ever goes to the built-in URL, never to one from settings.
 			urlKeySecret: base && url === base.url ? base.urlKeySecret : undefined,
+			maxBytes: base && url === base.url ? base.maxBytes : undefined,
 		});
 	}
 	// NOTE: We deliberately do NOT filter out feeds with an empty `url` here.
@@ -401,7 +402,8 @@ async function fetchFeed(
 /**
  * Read a feed's body. A failure says how much had arrived, which tells a slow
  * download from a server that sent nothing. It names the error only by type,
- * because the message can quote the URL and its key.
+ * because the message can quote the URL and its key. A list longer than
+ * `feed.maxBytes` is cut at the last whole line.
  */
 async function readFeedBody(res: Response, feed: FeedDefinition): Promise<string> {
 	if (!res.body) return "";
@@ -415,6 +417,12 @@ async function readFeedBody(res: Response, feed: FeedDefinition): Promise<string
 			if (done) return text + decoder.decode();
 			bytes += value.byteLength;
 			text += decoder.decode(value, { stream: true });
+			if (feed.maxBytes && bytes >= feed.maxBytes) {
+				console.warn(`feed ${feed.id}: list is over ${feed.maxBytes} bytes, using the first part`);
+				// Not awaited: the server may take a while to notice.
+				reader.cancel().catch(() => {});
+				return text.slice(0, text.lastIndexOf("\n") + 1);
+			}
 		}
 	} catch (e) {
 		throw new Error(`${feed.url} stopped after ${bytes} bytes (${(e as Error).name})`);

@@ -61,6 +61,12 @@ export interface FeedDefinition {
 	 * of logs and stored feed state. Unset secret → the feed isn't refreshed.
 	 */
 	urlKeySecret?: "URLHAUS_AUTH_KEY";
+	/**
+	 * Stop reading the list after about this many bytes and use what arrived.
+	 * For a list whose size the provider doesn't bound: a Worker has 128 MB of
+	 * memory. Built-in feeds only.
+	 */
+	maxBytes?: number;
 }
 
 /** Stands for the `urlKeySecret` value in a `FeedDefinition.url`. */
@@ -72,11 +78,14 @@ export const DEFAULT_FEEDS: FeedDefinition[] = [
 		// The keyless `urlhaus.abuse.ch/downloads/` exports now answer 410.
 		// Exports need a free abuse.ch Auth-Key in the URL path:
 		// https://urlhaus.abuse.ch/api/#auth_key
-		url: `https://urlhaus-api.abuse.ch/v2/files/exports/${FEED_KEY_PLACEHOLDER}/urls_online.txt`,
+		// `urls_recent.txt` is the last 30 days. `urls_online.txt` is too big: at
+		// 27 MB and 3 minutes it was still downloading (2026-12-30).
+		url: `https://urlhaus-api.abuse.ch/v2/files/exports/${FEED_KEY_PLACEHOLDER}/urls_recent.txt`,
 		urlKeySecret: "URLHAUS_AUTH_KEY",
+		maxBytes: 8 * 1024 * 1024,
 		kind: "url",
 		refreshHours: 1,
-		description: "abuse.ch URLhaus — active malicious URL feed (CC0).",
+		description: "abuse.ch URLhaus — malicious URLs added in the last 30 days (CC0).",
 	},
 	{
 		id: "openphish",
