@@ -306,7 +306,7 @@ describe("URLhaus Auth-Key in the feed URL", () => {
 		});
 	}
 
-	it("downloads the online list with the key, and keeps the key out of saved state", async () => {
+	it("downloads the recent list with the key, and keeps the key out of saved state", async () => {
 		const calls: string[] = [];
 		globalThis.fetch = (async (input: string) => {
 			calls.push(input);
@@ -315,7 +315,7 @@ describe("URLhaus Auth-Key in the feed URL", () => {
 
 		const result = await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, ` ${KEY}\n`));
 
-		expect(calls).toEqual([`https://${HOST}/v2/files/exports/${KEY}/urls_online.txt`]);
+		expect(calls).toEqual([`https://${HOST}/v2/files/exports/${KEY}/urls_recent.txt`]);
 		expect(result).toEqual({ feeds: 1, entries: 1 });
 		expect(savedStates).toHaveLength(1);
 		expect(JSON.stringify(savedStates)).not.toContain(KEY);
@@ -356,6 +356,31 @@ describe("URLhaus Auth-Key in the feed URL", () => {
 		const feeds = DEFAULT_FEEDS.filter((f) => f.url).length;
 		expect(FEED_TIMEOUT_MS).toBeGreaterThan(60_000);
 		expect(feeds * FEED_TIMEOUT_MS).toBeLessThan(15 * 60_000);
+	});
+
+	it("uses the first part of a list over the size limit, without a cut-off last link", async () => {
+		const limit = DEFAULT_FEEDS.find((f) => f.id === "urlhaus")!.maxBytes!;
+		// 64 KB per chunk, ending halfway through a link.
+		const line = "http://malware.example/payload.exe\n";
+		const chunk = new TextEncoder().encode(line.repeat(2000).slice(0, 65_536));
+		let sent = 0;
+		globalThis.fetch = (async () =>
+			new Response(
+				new ReadableStream({
+					pull(c) {
+						// Never ends by itself, so only the limit can stop it.
+						sent += chunk.byteLength;
+						c.enqueue(sent === chunk.byteLength ? chunk : new TextEncoder().encode("x".repeat(65_536)));
+					},
+				}),
+			)) as unknown as typeof fetch;
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		const result = await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, KEY));
+
+		expect(sent).toBeLessThan(limit + 3 * 65_536);
+		expect(result.entries).toBe(Math.floor(65_536 / line.length));
+		expect(warn.mock.calls.flat().join(" ")).toContain("using the first part");
 	});
 
 	it("saves nothing from a download that stops partway, and logs how far it got", async () => {
