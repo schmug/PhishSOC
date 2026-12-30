@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { AgentName, CLAIM_TTL_MS } from "../../shared/follow-up";
 import type { SqlLike } from "../../workers/durableObject/catchall-intel";
 import { _claimImpl, _clearClaimImpl, _getClaimImpl, _releaseClaimImpl, type ClaimTarget } from "../../workers/durableObject/claims";
-import { _listFollowUpsImpl } from "../../workers/durableObject/follow-ups";
+import { _listFollowUpsImpl, _setFollowUpImpl } from "../../workers/durableObject/follow-ups";
 import { applyMigrations, mailboxMigrations } from "../../workers/durableObject/migrations";
 import { _createSendRequestImpl, _decideSendRequestImpl, SEND_REQUEST_SENDING_TIMEOUT_MS } from "../../workers/durableObject/send-requests";
 
@@ -123,6 +123,15 @@ describe("claims", () => {
 		expect(claim("Support desk")).toMatchObject({ already_answered: false });
 		sql.exec(`UPDATE emails SET folder_id = 'spam' WHERE id = 'in2'`);
 		expect(claim("Support desk")).toMatchObject({ already_answered: true });
+	});
+
+	it("says what was decided, until they write again", () => {
+		const { sql, add, claim } = setup();
+		expect(claim("Support desk")).toMatchObject({ follow_up: null });
+		_setFollowUpImpl(sql, "t", { state: "done", note: "Sales pitch" }, { name: "Claude", agent: true }, T0);
+		expect(claim("Support desk")).toMatchObject({ follow_up: { state: "done", note: "Sales pitch", set_by: "Claude" } });
+		add("in2", "inbox", T0 + 1);
+		expect(claim("Support desk")).toMatchObject({ follow_up: null });
 	});
 
 	it("only its own agent can release it, and a person can free it", () => {

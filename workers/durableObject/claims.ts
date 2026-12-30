@@ -10,7 +10,7 @@
  * awaiting, so when two agents ask at once only one gets the conversation.
  */
 
-import { CLAIM_TTL_MS, type Claim, type ClaimResult } from "../../shared/follow-up";
+import { CLAIM_TTL_MS, type Claim, type ClaimResult, type FollowUpState } from "../../shared/follow-up";
 import { Folders } from "../../shared/folders";
 import type { SqlLike } from "./catchall-intel";
 import { SEND_REQUEST_SENDING_TIMEOUT_MS } from "./send-requests";
@@ -97,6 +97,13 @@ export function _claimImpl(sql: SqlLike, targets: ClaimTarget[], agent: string, 
 			threadId,
 		),
 	][0];
+	const followUp = [
+		...sql.exec<{ state: FollowUpState; note: string; set_by: string; updated_at: string }>(
+			`SELECT state, note, set_by, updated_at FROM follow_ups WHERE thread_id = ?1 AND updated_at >= ?2`,
+			threadId,
+			mail?.last_in ?? "",
+		),
+	][0];
 	return {
 		status: "claimed",
 		thread_id: threadId,
@@ -104,6 +111,7 @@ export function _claimImpl(sql: SqlLike, targets: ClaimTarget[], agent: string, 
 		has_draft: !!mail?.has_draft,
 		already_answered: !!mail?.last_out && mail.last_out > (mail.last_in ?? ""),
 		awaiting_approval: openRequest(sql, threadId, nowMs) !== null,
+		follow_up: followUp ?? null,
 	};
 }
 

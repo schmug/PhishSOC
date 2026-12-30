@@ -28,7 +28,7 @@ import type { ClaimResult } from "../../shared/follow-up";
 import { EmailMCP } from "../../workers/mcp/index";
 
 const MB = "support@x.test";
-const claimed: ClaimResult = { status: "claimed", thread_id: "t", until: "2026-12-30T14:00:00.000Z", has_draft: false, already_answered: false, awaiting_approval: false };
+const claimed: ClaimResult = { status: "claimed", thread_id: "t", until: "2026-12-30T14:00:00.000Z", has_draft: false, already_answered: false, awaiting_approval: false, follow_up: null };
 const held: ClaimResult = { status: "held", by: "Press desk", until: "2026-12-30T14:00:00.000Z" };
 
 async function connect(claim: ClaimResult, mcpAccess = "organize") {

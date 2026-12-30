@@ -505,7 +505,7 @@ export class EmailMCP extends McpAgent<Env> {
 		// ── claim_conversation ─────────────────────────────────────
 		this.server.tool(
 			"claim_conversation",
-			"Say that you are answering a conversation, before you read into it or write an answer. While you hold it, other agents can't draft or send a reply in it. The claim ends 2 hours after you last claimed, drafted or asked to send, and an answer waiting for approval keeps it yours. `has_draft`, `already_answered` and `awaiting_approval` tell you what is there already: read the conversation before you write another answer.",
+			"Say that you are answering a conversation, before you read into it or write an answer. While you hold it, other agents can't draft or send a reply in it. The claim ends 2 hours after you last claimed, drafted or asked to send, and an answer waiting for approval keeps it yours. `has_draft`, `already_answered` and `awaiting_approval` tell you what is there already, and `follow_up` what a person or an agent last decided, if nothing came in since: read the conversation before you write another answer.",
 			{
 				mailboxId: z.string().describe("The mailbox email address"),
 				threadId: z.string().describe("The conversation's thread_id"),

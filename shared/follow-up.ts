@@ -47,7 +47,16 @@ export interface Claim {
 }
 
 export type ClaimResult =
-	| { status: "claimed"; thread_id: string; until: string; has_draft: boolean; already_answered: boolean; awaiting_approval: boolean }
+	| {
+			status: "claimed";
+			thread_id: string;
+			until: string;
+			has_draft: boolean;
+			already_answered: boolean;
+			awaiting_approval: boolean;
+			/** What was last set, unless they wrote again since. Without it an agent would redo a finished conversation. */
+			follow_up: { state: FollowUpState; note: string; set_by: string; updated_at: string } | null;
+	  }
 	/** `until` is null while an answer waits for a person's approval. */
 	| { status: "held"; by: string; until: string | null }
 	| { status: "not_found" };
