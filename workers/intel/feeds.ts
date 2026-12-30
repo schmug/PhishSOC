@@ -25,7 +25,7 @@
  */
 
 import type { Env } from "../types";
-import { DEFAULT_FEEDS, type FeedDefinition } from "./defaults";
+import { DEFAULT_FEEDS, FEED_KEY_PLACEHOLDER, type FeedDefinition } from "./defaults";
 import {
 	addToBloom,
 	checkBloom,
@@ -181,6 +181,8 @@ function resolveFeeds(
 			refreshHours: f.refresh_hours ?? base?.refreshHours ?? 6,
 			description: base?.description ?? "User-configured feed",
 			headers: Object.keys(headers).length > 0 ? headers : undefined,
+			// The key only ever goes to the built-in URL, never to one from settings.
+			urlKeySecret: base && url === base.url ? base.urlKeySecret : undefined,
 		});
 	}
 	// NOTE: We deliberately do NOT filter out feeds with an empty `url` here.
@@ -335,6 +337,12 @@ export async function refreshAllFeeds(
 			// the lookup path still consults KV for any data that's been
 			// materialised out-of-band.
 			if (!feed.url) continue;
+			if (feed.urlKeySecret && !feedUrlKey(env, feed)) {
+				console.warn(
+					`feed ${feed.id} is not refreshing: set the ${feed.urlKeySecret} Worker secret`,
+				);
+				continue;
+			}
 			try {
 				const stub = getMailboxStub(env, mailboxId);
 				const state = await stub.getIntelFeedState(feed.id);
@@ -354,6 +362,32 @@ export async function refreshAllFeeds(
 		}
 	}
 	return { feeds, entries };
+}
+
+/** The key a feed carries in its URL path, or undefined when none is set. */
+function feedUrlKey(env: Env, feed: FeedDefinition): string | undefined {
+	return feed.urlKeySecret && env[feed.urlKeySecret]?.trim();
+}
+
+/**
+ * Fetch a feed, putting its key in the URL for this request only. A fetch
+ * error can quote the URL it failed on, so the key is taken out of it before
+ * the caller logs it.
+ */
+async function fetchFeed(
+	env: Env,
+	feed: FeedDefinition,
+	headers: Record<string, string>,
+): Promise<Response> {
+	const init = { headers, signal: AbortSignal.timeout(15000) };
+	const key = feedUrlKey(env, feed);
+	if (!key) return fetch(feed.url, init);
+	const encoded = encodeURIComponent(key);
+	try {
+		return await fetch(feed.url.replace(FEED_KEY_PLACEHOLDER, () => encoded), init);
+	} catch (e) {
+		throw new Error((e as Error).message.replaceAll(encoded, FEED_KEY_PLACEHOLDER));
+	}
 }
 
 type FeedState = Awaited<
@@ -422,10 +456,7 @@ async function refreshFeed(
 		}
 	}
 
-	const res = await fetch(feed.url, {
-		headers,
-		signal: AbortSignal.timeout(15000),
-	});
+	const res = await fetchFeed(env, feed, headers);
 	const ttlSeconds = Math.max(feed.refreshHours * 3600 * 4, 86400);
 	if (res.status === 304) {
 		if (!blobsIntact) {
