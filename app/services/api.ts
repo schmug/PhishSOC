@@ -173,6 +173,9 @@ const api = {
 	// `Cf-Access-Authenticated-User-Email` header.
 	getMe: () => get<{ email: string }>("/api/v1/me"),
 
+	/** The app build the server hands out now. */
+	getVersion: () => get<{ version: string }>("/api/v1/version"),
+
 	// Mailboxes
 	listMailboxes: () => get<Mailbox[]>("/api/v1/mailboxes"),
 	createMailbox: (email: string, name: string, settings?: unknown) =>

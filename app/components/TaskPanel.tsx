@@ -21,6 +21,7 @@ import { useFeedback } from "~/lib/feedback";
 import { reasonText } from "~/lib/follow-up";
 import { requiredRiskMessage, type SendRiskPreview, serverRequiredRisk } from "~/lib/send-risk-preview";
 import { requestStepUpConfirmation, StepUpNoPasskeyError } from "~/lib/step-up-confirm";
+import { readUnsent, type UnsentAnswer, writeUnsent } from "~/lib/unsent";
 import { escapeHtml, htmlToPlainText, splitEmailList, toEmailListValue } from "~/lib/utils";
 import { useDeleteEmail, useReplyToEmail, useThreadReplies } from "~/queries/emails";
 import { useMailbox } from "~/queries/mailboxes";
@@ -209,10 +210,12 @@ function ReplyBox({
 	onSent: () => void;
 }) {
 	const choices = parseDraftOptions(draft.draft_options);
-	const [picked, setPicked] = useState<number | null>(choices ? null : 0);
+	const unsentKey = `answer:${draft.id}`;
+	const [kept] = useState(() => readUnsent<UnsentAnswer>(unsentKey));
+	const [picked, setPicked] = useState<number | null>(kept ? kept.picked : choices ? null : 0);
 	const suggested = choices ? (picked === null ? "" : choices.options[picked].body) : replyText(draft.body ?? "");
-	const [text, setText] = useState(suggested);
-	const [change, setChange] = useState("");
+	const [text, setText] = useState(kept?.text ?? suggested);
+	const [change, setChange] = useState(kept?.change ?? "");
 	const [risk, setRisk] = useState<SendRiskPreview | null>(null);
 	const [phrase, setPhrase] = useState("");
 	const [isSending, setIsSending] = useState(false);
@@ -222,6 +225,14 @@ function ReplyBox({
 	const feedback = useFeedback();
 	const seq = useRef(0);
 	const answer = useRef<HTMLDivElement>(null);
+	const isSent = useRef(false);
+
+	// Keep what the person did here through a reload.
+	useEffect(() => {
+		if (isSent.current) return;
+		const untouched = picked === (choices ? null : 0) && text === suggested && !change;
+		writeUnsent(unsentKey, untouched ? null : { picked, text, change });
+	}, [unsentKey, picked, text, change]);
 
 	// On a phone the answer opens below the fold.
 	useEffect(() => {
@@ -286,6 +297,8 @@ function ReplyBox({
 			const name = mailbox.settings?.fromName || mailbox.name;
 			const from = name && name !== mailbox.email ? { email: mailbox.email, name } : mailbox.email;
 			await reply.mutateAsync({ mailboxId, emailId: answered.id, email: { ...mail, from }, confirmationToken });
+			isSent.current = true;
+			writeUnsent(unsentKey, null);
 			remove.mutate({ mailboxId, id: draft.id });
 			feedback.success(text.trim() === suggested.trim() ? "Sent" : "Sent. The next drafts learn from your changes.");
 			onSent();

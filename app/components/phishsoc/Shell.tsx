@@ -52,6 +52,7 @@ import MailboxSwitcher from "./MailboxSwitcher";
 import NotificationsBell from "./NotificationsBell";
 import OrgAgentPanel from "./OrgAgentPanel";
 import ShortcutsDialog from "./ShortcutsDialog";
+import UpdateStrip from "./UpdateStrip";
 
 type PipelineTone = "safe" | "suspect" | "danger" | "muted";
 
@@ -830,6 +831,7 @@ export default function Shell({ children, rightPanel }: ShellProps) {
 					) : null}
 				</div>
 
+				<UpdateStrip className={barsHidden ? "max-md:hidden" : ""} />
 				{!barsHidden && (
 					<BottomNav
 						mailboxId={mailboxId}
