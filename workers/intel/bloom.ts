@@ -22,7 +22,7 @@ const FNV_PRIME_32 = 16777619;
  * k hashes are built via the standard double-hashing construction
  * h_i(x) = (h1(x) + i * h2(x)) mod m.
  */
-function fnv1a(value: string, seed: number): number {
+export function fnv1a(value: string, seed: number): number {
 	let hash = (FNV_OFFSET_32 ^ seed) >>> 0;
 	for (let i = 0; i < value.length; i++) {
 		hash ^= value.charCodeAt(i);
@@ -35,6 +35,12 @@ export interface BloomFilter {
 	bits: Uint8Array;
 	m: number;
 	k: number;
+	/**
+	 * How many exact blobs the feed is split over (see `exactKeys` in
+	 * feeds.ts). Absent means one. It travels with the bloom so a lookup always
+	 * reads the layout this bloom was written with.
+	 */
+	shards?: number;
 }
 
 export function createBloom(n: number, p = 0.01): BloomFilter {
@@ -73,24 +79,30 @@ export function checkBloom(filter: BloomFilter, value: string): boolean {
  *   bytes 4-7  m (uint32 little-endian)
  *   bytes 8-11 k (uint32 little-endian)
  *   bytes 12+  bits
+ * With `shards`, the magic is "BLM2" and 4 bytes of shards (uint32
+ * little-endian) come before the bits.
  */
 export function serializeBloom(filter: BloomFilter): Uint8Array {
-	const out = new Uint8Array(12 + filter.bits.length);
-	out[0] = 0x42; out[1] = 0x4c; out[2] = 0x4d; out[3] = 0x31; // "BLM1"
+	const header = filter.shards ? 16 : 12;
+	const out = new Uint8Array(header + filter.bits.length);
+	out[0] = 0x42; out[1] = 0x4c; out[2] = 0x4d; out[3] = filter.shards ? 0x32 : 0x31; // "BLM1" / "BLM2"
 	const dv = new DataView(out.buffer);
 	dv.setUint32(4, filter.m, true);
 	dv.setUint32(8, filter.k, true);
-	out.set(filter.bits, 12);
+	if (filter.shards) dv.setUint32(12, filter.shards, true);
+	out.set(filter.bits, header);
 	return out;
 }
 
 export function deserializeBloom(buf: ArrayBuffer | Uint8Array): BloomFilter | null {
 	const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
 	if (bytes.length < 12) return null;
-	if (bytes[0] !== 0x42 || bytes[1] !== 0x4c || bytes[2] !== 0x4d || bytes[3] !== 0x31) return null;
+	if (bytes[0] !== 0x42 || bytes[1] !== 0x4c || bytes[2] !== 0x4d || (bytes[3] !== 0x31 && bytes[3] !== 0x32)) return null;
+	const sharded = bytes[3] === 0x32;
+	if (sharded && bytes.length < 16) return null;
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const m = dv.getUint32(4, true);
 	const k = dv.getUint32(8, true);
-	const bits = bytes.slice(12);
-	return { bits, m, k };
+	if (!sharded) return { bits: bytes.slice(12), m, k };
+	return { bits: bytes.slice(16), m, k, shards: dv.getUint32(12, true) };
 }

@@ -43,6 +43,15 @@ describe("bloom filter", () => {
 		for (let i = 0; i < 100; i++) expect(checkBloom(restored!, `v${i}`)).toBe(true);
 	});
 
+	it("round-trips the number of exact blobs", () => {
+		const b = createBloom(500);
+		addToBloom(b, "v");
+		b.shards = 20;
+		const restored = deserializeBloom(serializeBloom(b));
+		expect(restored?.shards).toBe(20);
+		expect(restored?.bits).toEqual(b.bits);
+	});
+
 	it("rejects invalid magic bytes on deserialize", () => {
 		const bad = new Uint8Array(16);
 		expect(deserializeBloom(bad)).toBeNull();

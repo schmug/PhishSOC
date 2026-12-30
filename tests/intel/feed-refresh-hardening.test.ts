@@ -237,7 +237,7 @@ describe("exact-blob read robustness", () => {
 describe("exact-blob dedupe", () => {
 	it("deduplicates values so the cap covers more unique entries", async () => {
 		// url feeds store the full URL only (no derived apex host), and a
-		// duplicate line collapses to a single entry so the 2000-entry cap
+		// duplicate line collapses to a single entry so the cap
 		// isn't wasted on repeats.
 		mockFetch("https://x.example/a\nhttps://x.example/b\nhttps://x.example/a\n");
 		const kv = makeKv();

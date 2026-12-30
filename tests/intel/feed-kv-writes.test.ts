@@ -6,8 +6,8 @@
  * BLOOM_KV write-reduction: exact-blob storage + refreshHours staleness gate.
  *
  * Validates that:
- *   1. A url-kind feed refresh writes exactly 2 KV keys (bloom blob + exact blob)
- *      regardless of entry count — not one key per entry.
+ *   1. A url-kind feed refresh writes 2 KV keys (bloom blob + exact blob), or a
+ *      fixed number of exact blobs for a big feed — not one key per entry.
  *   2. refreshAllFeeds skips a feed whose last_fetched_at is within refreshHours.
  *   3. The exact-match read path still confirms values that appear in the blob
  *      and reports bloom-only hits as unconfirmed.
@@ -17,7 +17,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkUrlAgainstFeeds, FEED_BLOB_FORMAT, feedBloomKeys, refreshAllFeeds } from "../../workers/intel/feeds";
+import {
+	checkUrlAgainstFeeds,
+	EXACT_KEY_CAP,
+	EXACT_SHARD_THRESHOLD,
+	EXACT_SHARDS,
+	FEED_BLOB_FORMAT,
+	feedBloomKeys,
+	refreshAllFeeds,
+} from "../../workers/intel/feeds";
 import { addToBloom, createBloom, serializeBloom } from "../../workers/intel/bloom";
 import { clearOrgSettingsCache } from "../../workers/lib/org-settings";
 import { clearDomainSettingsCache } from "../../workers/lib/domain-settings";
@@ -181,26 +189,6 @@ describe("BLOOM_KV write count — url-kind feed", () => {
 		expect(kv.putKeys).toHaveLength(2);
 		expect(kv.putKeys.some((k) => k === "intel:test-feed:bloom")).toBe(true);
 		expect(kv.putKeys.some((k) => k === "intel:test-feed:exact-blob")).toBe(true);
-	});
-
-	it("exact blob is a JSON array capped at EXACT_KEY_CAP entries", async () => {
-		vi.stubGlobal("fetch", async () => new Response(feedBody(2500), { status: 200 }));
-
-		const { env, kv } = makeEnv({
-			mailboxSettings: {
-				intel: {
-					feeds: [{ id: "test-feed", url: "https://test.example/feed.txt", kind: "url" }],
-				},
-			},
-		});
-
-		await refreshAllFeeds(env);
-
-		const raw = kv.store.get("intel:test-feed:exact-blob");
-		expect(typeof raw).toBe("string");
-		const parsed = JSON.parse(raw as string) as unknown[];
-		expect(Array.isArray(parsed)).toBe(true);
-		expect(parsed.length).toBeLessThanOrEqual(2000);
 	});
 
 	it("small feed (fewer entries than cap) still uses exact-blob, not per-entry keys", async () => {
@@ -705,5 +693,85 @@ describe("blob TTL renewal on 304 (#484)", () => {
 		expect(upserts).toHaveLength(0);
 		expect(kv.putKeys).toHaveLength(0);
 		expect(errorSpy).toHaveBeenCalled();
+	});
+});
+
+// ── Big feeds: exact values split over several blobs ──────────────────────────
+
+describe("big url feed", () => {
+	const settings = {
+		intel: { feeds: [{ id: "big", url: "https://test.example/big.txt", kind: "url", refresh_hours: 6 }] },
+	};
+	const shardKeys = Array.from({ length: EXACT_SHARDS }, (_, i) => `intel:big:exact-blob:${i}`);
+
+	async function refreshed(body: string) {
+		vi.stubGlobal("fetch", async () => new Response(body, { status: 200 }));
+		const made = makeEnv({ mailboxSettings: settings });
+		await refreshAllFeeds(made.env);
+		return made;
+	}
+
+	it("confirms links far past the old 2,000 cap, from one small blob per lookup", async () => {
+		const n = EXACT_SHARD_THRESHOLD + 1000;
+		const { env, kv } = await refreshed(feedBody(n));
+
+		// Fixed number of writes, and the bloom, which names the layout, is last.
+		expect(kv.putKeys).toEqual([...shardKeys, "intel:big:bloom"]);
+		const sizes = shardKeys.map((k) => (JSON.parse(kv.store.get(k) as string) as string[]).length);
+		expect(sizes.reduce((a, b) => a + b)).toBe(n);
+		expect(Math.max(...sizes)).toBeLessThan((2 * n) / EXACT_SHARDS);
+
+		const get = vi.spyOn(env.BLOOM_KV, "get");
+		for (const i of [0, 2500, n - 1]) {
+			get.mockClear();
+			const match = await checkUrlAgainstFeeds(env, MAILBOX_ID, `https://evil-${i}.example/phish`);
+			expect(match).toMatchObject({ feedId: "big", confirmed: true });
+			expect(get.mock.calls.filter(([k]) => String(k).includes("exact-blob"))).toHaveLength(1);
+		}
+	});
+
+	it("finds a listed link behind extra query params or a fragment", async () => {
+		const listed = "https://listed.example/a/file.exe?id=7";
+		const { env } = await refreshed(`${feedBody(EXACT_SHARD_THRESHOLD)}\n${listed}\n`);
+
+		for (const link of [`${listed}&utm_source=mail`, `${listed}#top`]) {
+			expect(await checkUrlAgainstFeeds(env, MAILBOX_ID, link)).toMatchObject({
+				derived: true,
+				value: listed,
+				confirmed: false,
+			});
+		}
+	});
+
+	it("does not confirm entries past EXACT_KEY_CAP", async () => {
+		const { env } = await refreshed(feedBody(EXACT_KEY_CAP + 1));
+
+		const link = (i: number) => checkUrlAgainstFeeds(env, MAILBOX_ID, `https://evil-${i}.example/phish`);
+		expect(await link(EXACT_KEY_CAP - 1)).toMatchObject({ confirmed: true });
+		expect(await link(EXACT_KEY_CAP)).toMatchObject({ confirmed: false });
+	});
+
+	it("304 renews every blob, and refetches in full when one has expired", async () => {
+		const { kv } = await refreshed(feedBody(EXACT_SHARD_THRESHOLD + 1));
+		const { env } = makeEnv({
+			mailboxSettings: settings,
+			kv,
+			feedState: makeFeedState({ etag: '"abc"' }),
+		});
+		const sent: Array<string | null> = [];
+		vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+			sent.push(new Headers(init.headers).get("If-None-Match"));
+			return new Response(null, { status: 304 });
+		});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		kv.putKeys.length = 0;
+		await refreshAllFeeds(env);
+		expect([...kv.putKeys].sort()).toEqual([...shardKeys, "intel:big:bloom"].sort());
+		for (const key of shardKeys) expect(kv.meta.get(key)).toEqual({ format: FEED_BLOB_FORMAT });
+
+		kv.store.delete(shardKeys[7]);
+		await refreshAllFeeds(env);
+		expect(sent).toEqual(['"abc"', null]);
 	});
 });
