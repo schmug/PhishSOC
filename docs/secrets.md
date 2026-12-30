@@ -62,6 +62,16 @@ scoped to `/api/v1/confirm` from the Cloudflare dashboard.
 | **Rotation cadence** | Every 90 days, or immediately after any suspected token-forgery incident. After rotation all outstanding confirmation tokens are immediately invalidated. Generate a cryptographically random value: `openssl rand -hex 32`. |
 | **If missing** | The WebAuthn step-up endpoints return `503`, so risky (Tier ≥ 1) sends cannot be confirmed. The rest of the Worker is unaffected. |
 
+### `MAIL_CHECK_PING_URL` — optional
+
+| Field | Value |
+| --- | --- |
+| **What it is** | Healthchecks.io ping URL for the [hourly mail check](mail-check.md). PhishSOC calls it when a test message was received and scanned, and calls `<url>/fail` with a short reason when one wasn't. No mail content is sent. |
+| **Where stored** | Cloudflare Workers secret — `wrangler secret put MAIL_CHECK_PING_URL` |
+| **Who has access** | Cloudflare account members with Workers Admin or Super Administrator role; the owner of the Healthchecks.io project |
+| **Rotation cadence** | Immediately if leaked: anyone with the URL can report a pass and hide an outage. Create a new check and replace the secret. |
+| **If missing** | The mail check is off and sends no test email. |
+
 ### `NEW_EMAIL_WEBHOOK_URL` — optional
 
 | Field | Value |

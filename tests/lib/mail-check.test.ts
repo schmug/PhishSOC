@@ -19,7 +19,7 @@ import { receiveEmail } from "../../workers/index";
 import { runDeepScan } from "../../workers/intel/deep-scan";
 import { dispatchClaudeTrigger } from "../../workers/lib/claude-trigger";
 import { listMailboxes } from "../../workers/lib/email-helpers";
-import { MAIL_CHECK_OK, mailCheckResponse, receiveMailCheck, sendMailCheck } from "../../workers/lib/mail-check";
+import { receiveMailCheck, sendMailCheck } from "../../workers/lib/mail-check";
 import { resolveMailboxSettings } from "../../workers/lib/mailbox-settings";
 import { dispatchNewEmailNotification } from "../../workers/lib/new-email-notify";
 import { pushNewMail } from "../../workers/lib/push-notify";
@@ -27,7 +27,7 @@ import { runSecurityPipeline } from "../../workers/security";
 import type { Env } from "../../workers/types";
 
 const ADDRESS = "phishsoc-mail-check@example.com";
-const MINUTE = 60_000;
+const PING = "https://ping.example/abc";
 
 const scanned = (classification: object, extra: object = {}) =>
 	({
@@ -37,7 +37,7 @@ const scanned = (classification: object, extra: object = {}) =>
 	}) as never;
 const SAFE = { label: "safe", confidence: 1, reasoning: "" };
 
-function setup(domain = "example.com") {
+function setup(vars: Record<string, string> = {}) {
 	const objects = new Map<string, string>();
 	const sent: { to: string; from: string; subject: string }[] = [];
 	const stored = new Set<string>();
@@ -54,11 +54,14 @@ function setup(domain = "example.com") {
 	};
 	const agentFetch = vi.fn(async () => new Response());
 	const env = {
-		MAIL_CHECK_DOMAIN: domain,
+		MAIL_CHECK_DOMAIN: "example.com",
+		MAIL_CHECK_PING_URL: PING,
+		...vars,
 		BUCKET: {
 			head: async (k: string) => (objects.has(k) ? {} : null),
 			get: async (k: string) => (objects.has(k) ? { json: async () => JSON.parse(objects.get(k)!) } : null),
 			put: async (k: string, v: string) => void objects.set(k, v),
+			delete: async (k: string) => void objects.delete(k),
 			list: async () => ({ objects: [...objects.keys()].filter((k) => k.startsWith("mailboxes/")).map((key) => ({ key })) }),
 		},
 		EMAIL: { send: vi.fn(async (m: (typeof sent)[number]) => (sent.push(m), { messageId: "m" })) },
@@ -78,37 +81,34 @@ function setup(domain = "example.com") {
 			ctx,
 			receiveEmail,
 		);
-	const page = async () => {
-		const res = await mailCheckResponse(env);
-		return [res.status, await res.text()];
-	};
-	return { env, stub, stored, sent, objects, agentFetch, arrive, page };
+	return { env, stub, stored, sent, objects, agentFetch, arrive };
 }
 
-const OK = [200, MAIL_CHECK_OK];
-const FAILING = [503, "mail check: failing"];
+/** Every ping so far, as [url, body]. */
+const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => new Response("OK"));
+const pings = () => fetchMock.mock.calls.map(([url, init]) => [url, init.body]);
+const PASSED = [[PING, "ok"]];
 
 describe("hourly mail check", () => {
 	beforeEach(() => {
-		vi.useFakeTimers({ now: new Date("2026-12-30T12:00:00Z") });
 		vi.clearAllMocks();
+		vi.stubGlobal("fetch", fetchMock);
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		vi.mocked(runSecurityPipeline).mockResolvedValue(scanned(SAFE));
 	});
 	afterEach(() => {
-		vi.useRealTimers();
+		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
 
-	it("passes once the message is received and scanned, and leaves nothing behind", async () => {
+	it("pings only once the message is received and scanned, and leaves nothing behind", async () => {
 		const t = setup();
-		expect(await t.page()).toEqual(FAILING);
 		await sendMailCheck(t.env);
 		expect(t.sent).toEqual([expect.objectContaining({ to: ADDRESS, from: ADDRESS })]);
-		expect(await t.page()).toEqual(FAILING);
+		expect(pings()).toEqual([]);
 
 		await t.arrive();
-		expect(await t.page()).toEqual(OK);
+		expect(pings()).toEqual(PASSED);
 		expect(t.stub.createEmail).toHaveBeenCalledOnce();
 		expect(t.stored.size).toBe(0);
 	});
@@ -128,33 +128,23 @@ describe("hourly mail check", () => {
 		expect((await listMailboxes(t.env.BUCKET)).map((m) => m.id)).toEqual(["support@example.com"]);
 	});
 
-	it("fails when the next message never arrives", async () => {
-		const t = setup();
-		await sendMailCheck(t.env);
-		await t.arrive();
-		vi.advanceTimersByTime(60 * MINUTE);
-		await sendMailCheck(t.env);
-		expect(await t.page()).toEqual(OK);
-		vi.advanceTimersByTime(15 * MINUTE);
-		expect(await t.page()).toEqual(FAILING);
-	});
-
 	it.each([
 		["the scan throws", () => vi.mocked(runSecurityPipeline).mockRejectedValue(new Error("down"))],
 		["the scan is skipped", () => vi.mocked(runSecurityPipeline).mockResolvedValue({ verdict: null, skipped: true, stageTrace: [] })],
 		["the classifier errors", () => vi.mocked(runSecurityPipeline).mockResolvedValue(scanned({ label: "error", confidence: 0.3, reasoning: "x" }))],
 		["the classifier times out", () => vi.mocked(runSecurityPipeline).mockResolvedValue(scanned({ label: "unavailable", confidence: 0, reasoning: "x" }))],
 		["the classifier talks nonsense", () => vi.mocked(runSecurityPipeline).mockResolvedValue(scanned({ label: "suspicious", confidence: 0.3, reasoning: "classifier output not JSON" }))],
-	])("fails after 3 tries when %s", async (_name, breakIt) => {
+	])("reports the failure after 3 tries when %s", async (_name, breakIt) => {
 		breakIt();
 		const t = setup();
 		await sendMailCheck(t.env);
 		await t.arrive();
 		await t.arrive();
+		expect(pings()).toEqual([]);
 		await t.arrive();
 		expect(t.sent).toHaveLength(3);
 		expect(t.stored.size).toBe(0);
-		expect(await t.page()).toEqual(FAILING);
+		expect(pings()).toEqual([[`${PING}/fail`, expect.stringMatching(/scan|classifier/)]]);
 	});
 
 	it("passes when a retry is scanned", async () => {
@@ -163,15 +153,15 @@ describe("hourly mail check", () => {
 		await sendMailCheck(t.env);
 		await t.arrive();
 		await t.arrive();
-		expect(await t.page()).toEqual(OK);
+		expect(pings()).toEqual(PASSED);
 	});
 
 	it("fails when the message is not stored", async () => {
 		const t = setup();
 		t.stub.createEmail.mockResolvedValue(undefined);
 		await sendMailCheck(t.env);
-		await t.arrive();
-		expect(await t.page()).toEqual(FAILING);
+		for (let i = 0; i < 3; i++) await t.arrive();
+		expect(pings()).toEqual([[`${PING}/fail`, "it was not stored"]]);
 	});
 
 	it("ignores mail from anyone else", async () => {
@@ -179,13 +169,22 @@ describe("hourly mail check", () => {
 		await sendMailCheck(t.env);
 		await t.arrive("PhishSOC mail check");
 		expect(runSecurityPipeline).not.toHaveBeenCalled();
-		expect(await t.page()).toEqual(FAILING);
+		expect(pings()).toEqual([]);
 	});
 
-	it("fails, not passes, when storage is down", async () => {
+	it("reports a test email that can't be sent", async () => {
 		const t = setup();
-		t.env.BUCKET.get = async () => Promise.reject(new Error("r2"));
-		expect(await t.page()).toEqual(FAILING);
+		vi.mocked(t.env.EMAIL.send).mockRejectedValue(new Error("not onboarded"));
+		await sendMailCheck(t.env);
+		expect(pings()).toEqual([[`${PING}/fail`, "send failed: not onboarded"]]);
+	});
+
+	it("tries a ping again, so one network blip isn't an alert", async () => {
+		fetchMock.mockRejectedValueOnce(new Error("reset")).mockResolvedValueOnce(new Response("", { status: 500 }));
+		const t = setup();
+		await sendMailCheck(t.env);
+		await t.arrive();
+		expect(pings()).toEqual([...PASSED, ...PASSED, ...PASSED]);
 	});
 
 	it("scans its own mailbox whatever the wider settings say", async () => {
@@ -197,10 +196,11 @@ describe("hourly mail check", () => {
 		expect(autoDraft.enabled).toBe(false);
 	});
 
-	it("does nothing without a domain", async () => {
-		const t = setup("");
+	it.each([{ MAIL_CHECK_DOMAIN: "" }, { MAIL_CHECK_PING_URL: "" }])("does nothing with %o", async (vars) => {
+		const t = setup(vars);
 		await sendMailCheck(t.env);
 		expect(t.sent).toEqual([]);
 		expect(t.objects.size).toBe(0);
+		expect(pings()).toEqual([]);
 	});
 });

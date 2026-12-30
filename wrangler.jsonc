@@ -16,8 +16,8 @@
 		"DOMAINS": "cortech.online,dmarc.mx,q-r.contact,donthype.me",
 		"EMAIL_ADDRESSES": [],
 		// Domain the hourly mail check sends its test email from and to. It must
-		// send and receive through this Worker. Empty turns the check off.
-		// See docs/mail-check.md.
+		// send and receive through this Worker. The check is off until the secret
+		// MAIL_CHECK_PING_URL is set too. See docs/mail-check.md.
 		"MAIL_CHECK_DOMAIN": "dungelo.com",
 		// WebAuthn step-up Relying Party config (issue #376). RP_ID is the
 		// effective domain the passkey is scoped to; RP_ORIGIN is the exact
