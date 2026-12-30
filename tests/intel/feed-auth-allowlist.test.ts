@@ -22,7 +22,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { refreshAllFeeds } from "../../workers/intel/feeds";
+import { FEED_TIMEOUT_MS, refreshAllFeeds } from "../../workers/intel/feeds";
 import { DEFAULT_FEEDS } from "../../workers/intel/defaults";
 import { clearOrgSettingsCache } from "../../workers/lib/org-settings";
 import { clearDomainSettingsCache } from "../../workers/lib/domain-settings";
@@ -343,6 +343,41 @@ describe("URLhaus Auth-Key in the feed URL", () => {
 
 		expect(callsToHost(calls, "attacker.example")).toHaveLength(1);
 		expect(JSON.stringify(calls)).not.toContain(KEY);
+	});
+
+	it("waits for a download that takes longer than 15 seconds", async () => {
+		const timeout = vi.spyOn(AbortSignal, "timeout");
+		mockFetch();
+
+		await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, KEY));
+
+		expect(timeout).toHaveBeenCalledWith(FEED_TIMEOUT_MS);
+		// All default feeds must fit in one cron run (15 minutes).
+		const feeds = DEFAULT_FEEDS.filter((f) => f.url).length;
+		expect(FEED_TIMEOUT_MS).toBeGreaterThan(60_000);
+		expect(feeds * FEED_TIMEOUT_MS).toBeLessThan(15 * 60_000);
+	});
+
+	it("saves nothing from a download that stops partway, and logs how far it got", async () => {
+		let sent = false;
+		globalThis.fetch = (async (input: string) =>
+			new Response(
+				new ReadableStream({
+					pull(c) {
+						if (sent) return c.error(new DOMException(`aborted ${input}`, "TimeoutError"));
+						sent = true;
+						c.enqueue(new TextEncoder().encode("http://a.example/\n"));
+					},
+				}),
+			)) as unknown as typeof fetch;
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, KEY));
+
+		const logged = error.mock.calls.flat().join(" ");
+		expect(logged).toContain("stopped after 18 bytes (TimeoutError)");
+		expect(logged).not.toContain(KEY);
+		expect(savedStates).toEqual([]);
 	});
 
 	it.each([
