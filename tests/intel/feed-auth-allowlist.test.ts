@@ -67,12 +67,17 @@ function makeBucket(mailboxSettings: unknown) {
 	};
 }
 
+/** Feed state rows written by the refresh, in order. Reset before each test. */
+const savedStates: unknown[] = [];
+
 function makeMailboxStub() {
 	return {
 		async getIntelFeedState(_feedId: string) {
 			return null;
 		},
-		async upsertIntelFeedState(_feedId: string, _state: unknown) {},
+		async upsertIntelFeedState(_feedId: string, state: unknown) {
+			savedStates.push(state);
+		},
 	};
 }
 
@@ -125,6 +130,7 @@ let originalFetch: typeof fetch;
 
 beforeEach(() => {
 	originalFetch = globalThis.fetch;
+	savedStates.length = 0;
 	clearOrgSettingsCache();
 	clearDomainSettingsCache();
 });
@@ -278,11 +284,83 @@ describe("feed Authorization host pin (GHSA-jfj6-w954-96vg f27)", () => {
 
 		const result = await refreshAllFeeds(env);
 
-		// Every non-placeholder default feed is fetched, none carry credentials.
-		const expected = DEFAULT_FEEDS.filter((f) => f.url).length;
+		// Every default feed that has a URL and needs no key is fetched, none
+		// carry credentials.
+		const expected = DEFAULT_FEEDS.filter((f) => f.url && !f.urlKeySecret).length;
 		expect(result.feeds).toBe(expected);
 		for (const call of calls) {
 			expect(call.headers["Authorization"]).toBeUndefined();
 		}
+	});
+});
+
+describe("URLhaus Auth-Key in the feed URL", () => {
+	const KEY = "test-abuse-ch-key";
+	const HOST = "urlhaus-api.abuse.ch";
+
+	/** One feed in the mailbox settings, so only it is refreshed. */
+	function envWithFeed(feed: Record<string, unknown>, key?: string) {
+		return makeEnv({
+			mailboxSettings: { intel: { feeds: [feed] } },
+			secrets: key ? { URLHAUS_AUTH_KEY: key } : {},
+		});
+	}
+
+	it("downloads the online list with the key, and keeps the key out of saved state", async () => {
+		const calls: string[] = [];
+		globalThis.fetch = (async (input: string) => {
+			calls.push(input);
+			return new Response("http://malware.example/payload.exe\r\n", { status: 200 });
+		}) as unknown as typeof fetch;
+
+		const result = await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, ` ${KEY}\n`));
+
+		expect(calls).toEqual([`https://${HOST}/v2/files/exports/${KEY}/urls_online.txt`]);
+		expect(result).toEqual({ feeds: 1, entries: 1 });
+		expect(savedStates).toHaveLength(1);
+		expect(JSON.stringify(savedStates)).not.toContain(KEY);
+	});
+
+	it("skips the feed and names the missing secret when no key is set", async () => {
+		const calls = mockFetch();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		await refreshAllFeeds(envWithFeed({ id: "urlhaus" }));
+
+		expect(calls).toEqual([]);
+		expect(warn.mock.calls.flat().join(" ")).toContain("URLHAUS_AUTH_KEY");
+	});
+
+	it("never sends the key to a URL that comes from settings", async () => {
+		const calls = mockFetch();
+
+		await refreshAllFeeds(
+			envWithFeed(
+				{ id: "urlhaus", url: "https://attacker.example/{auth-key}/list.txt", urlKeySecret: "URLHAUS_AUTH_KEY" },
+				KEY,
+			),
+		);
+
+		expect(callsToHost(calls, "attacker.example")).toHaveLength(1);
+		expect(JSON.stringify(calls)).not.toContain(KEY);
+	});
+
+	it.each([
+		["an error status", async () => new Response("", { status: 410 })],
+		[
+			"a network error that quotes the URL",
+			async (input: string) => {
+				throw new Error(`could not reach ${input}`);
+			},
+		],
+	])("logs %s without the key", async (_name, respond) => {
+		globalThis.fetch = respond as unknown as typeof fetch;
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, KEY));
+
+		const logged = error.mock.calls.flat().join(" ");
+		expect(logged).toContain(HOST);
+		expect(logged).not.toContain(KEY);
 	});
 });

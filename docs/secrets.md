@@ -44,6 +44,16 @@ never stored in `wrangler.jsonc` or any checked-in file.
 | **Rotation cadence** | Every 90 days, or immediately on suspected compromise. Rotate in the CrowdSec Console and push the new value with `wrangler secret put CROWDSEC_CTI_API_KEY`. |
 | **If missing** | The CTI enrichment stage is silently skipped; the Worker deploys and operates normally without it. |
 
+### `URLHAUS_AUTH_KEY` — optional (required for the URLhaus feed)
+
+| Field | Value |
+| --- | --- |
+| **What it is** | Free abuse.ch Auth-Key for the built-in [URLhaus](https://urlhaus.abuse.ch/api/#auth_key) feed of malicious links. Create it at the [abuse.ch Authentication Portal](https://auth.abuse.ch/). abuse.ch takes the key in the URL path, so the Worker adds it only to the outgoing request and keeps it out of its logs and stored feed state. |
+| **Where stored** | Cloudflare Workers secret — `wrangler secret put URLHAUS_AUTH_KEY` |
+| **Who has access** | Cloudflare account members with Workers Admin or Super Administrator role; abuse.ch account owner |
+| **Rotation cadence** | Every 90 days, or immediately on suspected compromise. |
+| **If missing** | The URLhaus feed isn't refreshed and the hourly refresh logs a warning. Other feeds keep working. |
+
 ### `STEP_UP_AUD` — REMOVED (issue #376)
 
 The legacy two-Access-app step-up has been replaced by an app-layer WebAuthn

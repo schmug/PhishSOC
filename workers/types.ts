@@ -25,6 +25,11 @@ export interface Env extends Cloudflare.Env {
 	 */
 	CROWDSEC_CTI_API_KEY?: string;
 	/**
+	 * Free abuse.ch Auth-Key for the built-in URLhaus feed. Without it that feed
+	 * isn't refreshed. Set with `wrangler secret put URLHAUS_AUTH_KEY`.
+	 */
+	URLHAUS_AUTH_KEY?: string;
+	/**
 	 * Optional Cloudflare API token (scope: Account → Intel → Edit) used by the
 	 * analyst-confirmed "Submit to Cloudflare" action on cases (issue #755).
 	 * With `CLOUDFLARE_INTEL_ACCOUNT_ID` it enables the action; when either is

@@ -53,12 +53,27 @@ export interface FeedDefinition {
 	 * (e.g. hub destroylist with `Authorization: <api-key>`).
 	 */
 	headers?: Record<string, string>;
+	/**
+	 * Worker secret whose value replaces `FEED_KEY_PLACEHOLDER` in `url`, for
+	 * providers that only take a key in the URL path. Built-in feeds only: it
+	 * is never read from settings, which teammates can edit. `url` keeps the
+	 * placeholder everywhere except the outgoing request, so the key stays out
+	 * of logs and stored feed state. Unset secret → the feed isn't refreshed.
+	 */
+	urlKeySecret?: "URLHAUS_AUTH_KEY";
 }
+
+/** Stands for the `urlKeySecret` value in a `FeedDefinition.url`. */
+export const FEED_KEY_PLACEHOLDER = "{auth-key}";
 
 export const DEFAULT_FEEDS: FeedDefinition[] = [
 	{
 		id: "urlhaus",
-		url: "https://urlhaus.abuse.ch/downloads/text_online/",
+		// The keyless `urlhaus.abuse.ch/downloads/` exports now answer 410.
+		// Exports need a free abuse.ch Auth-Key in the URL path:
+		// https://urlhaus.abuse.ch/api/#auth_key
+		url: `https://urlhaus-api.abuse.ch/v2/files/exports/${FEED_KEY_PLACEHOLDER}/urls_online.txt`,
+		urlKeySecret: "URLHAUS_AUTH_KEY",
 		kind: "url",
 		refreshHours: 1,
 		description: "abuse.ch URLhaus — active malicious URL feed (CC0).",
