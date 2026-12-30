@@ -871,6 +871,17 @@ export const mailboxMigrations: Migration[] = [
             );
         `,
 	},
+	{
+		// Which agent is answering a conversation, see claims.ts.
+		name: "44_conversation_claims",
+		sql: `
+            CREATE TABLE IF NOT EXISTS conversation_claims (
+                thread_id  TEXT PRIMARY KEY,
+                agent      TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+        `,
+	},
 ];
 
 /**

@@ -35,6 +35,19 @@ export function useSetFollowUp() {
 	});
 }
 
+/** Let any agent answer the conversation again. */
+export function useClearClaim() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ mailboxId, threadId }: { mailboxId: string; threadId: string }) => api.clearClaim(mailboxId, threadId),
+		onSuccess: (_data, { mailboxId, threadId }) =>
+			Promise.all([
+				qc.invalidateQueries({ queryKey: queryKeys.today }),
+				qc.invalidateQueries({ queryKey: queryKeys.followUp(mailboxId, threadId) }),
+			]),
+	});
+}
+
 export function useUndoAgentActions() {
 	const qc = useQueryClient();
 	return useMutation({

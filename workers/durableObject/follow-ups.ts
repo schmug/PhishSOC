@@ -13,6 +13,7 @@
 import { Folders } from "../../shared/folders";
 import type { AgentAction, AgentActionKind, FollowUp, FollowUpItem, FollowUpReason, FollowUpState } from "../../shared/follow-up";
 import type { SqlLike } from "./catchall-intel";
+import { _getClaimImpl } from "./claims";
 
 /** A reply nobody answered shows up by itself for this long. */
 const REPLIED_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
@@ -118,6 +119,7 @@ export function _listFollowUpsImpl(
 			set_by: c.set_by ?? null,
 			set_by_agent: !!c.set_by_agent,
 			has_draft: !!c.has_draft,
+			claimed_by: _getClaimImpl(sql, c.thread_id, nowMs)?.agent ?? null,
 		});
 	}
 	const newest = (a: FollowUpItem, b: FollowUpItem) => (b.date ?? "").localeCompare(a.date ?? "");

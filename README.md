@@ -69,7 +69,7 @@ PhishSOC started as a fork of Cloudflare's [agentic-inbox](https://github.com/cl
 
 - **Mailbox agent** side panel with 9 tools (list, read, search, thread, draft, update draft, mark read, move, send). Auto-drafts replies to new mail, always requiring confirmation to send. Custom system prompt per mailbox, persistent chat history, streaming responses.
 - **Org agent** with org-wide tools: overview, top threats, and case search across mailboxes.
-- **MCP server** at `/mcp` with 17 tools: `list_mailboxes`, `check_mail` (new mail from every mailbox in one call), `list_follow_ups`, `set_follow_up`, `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `get_send_request`, `mark_email_read`, `move_email`, `delete_email`.
+- **MCP server** at `/mcp` with 18 tools: `list_mailboxes`, `check_mail` (new mail from every mailbox in one call), `list_follow_ups`, `set_follow_up`, `claim_conversation` (one agent at a time answers a conversation), `list_emails`, `get_email`, `get_thread`, `search_emails`, `create_draft`, `update_draft`, `draft_reply`, `send_email`, `send_reply`, `get_send_request`, `mark_email_read`, `move_email`, `delete_email`.
 - **Today** (`/today`) is one list for you and your agents: replies nobody has answered, follow-ups you or an agent set, reminders that are due, and mail waiting for approval, over all your mailboxes. It also shows what agents did in the last 24 hours, with undo for moves, read marks and follow-ups. Reminders are pushed to devices that turned on notifications for the mailbox.
 - The agents never see analyst-only actions (URL scanning, Cloudflare categorization) so injected email content can't trigger them. See [SECURITY_SPEC.md](SECURITY_SPEC.md).
 - Models are configurable. The default agent model is Workers AI `@cf/deepseek-ai/deepseek-v4.1-flash-1214`. A stored model that Cloudflare has shut off falls back to the default.
@@ -194,7 +194,7 @@ Four optional Worker variables set an upper limit that the levels above cannot e
 | --- | --- |
 | `MCP_READ_ONLY` | `true` offers only `list_mailboxes`, `check_mail`, `list_follow_ups`, `list_emails`, `get_email`, `get_thread` and `search_emails`. The draft, send, delete, move and mark-read tools are not registered. |
 | `MCP_ALLOWED_DOMAINS` | Comma-separated domains, e.g. `example.com`. `list_mailboxes` shows only mailboxes on those domains, and every tool refuses any other mailbox. Mailbox ACLs still apply on top. |
-| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level when no mailbox, domain or org level is set. With `MCP_READ_ONLY=true`, these three are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
+| `MCP_DRAFT_MAILBOXES` | Comma-separated mailbox addresses, e.g. `support@example.com`. `create_draft`, `draft_reply` and `update_draft` work only on these mailboxes. They take a plain-text `body` instead of `bodyHtml`, and default to the "Read and draft" level when no mailbox, domain or org level is set. With `MCP_READ_ONLY=true`, these three and `claim_conversation` are the only tools added to the read tools. The mailbox must still pass `MCP_ALLOWED_DOMAINS` and its ACL. |
 | `MCP_MAX_BODY_CHARS` | Maximum plain-text body length per message. Default `20000`. |
 
 For a client that should read one domain and only draft replies from one mailbox, set `MCP_READ_ONLY=true`, `MCP_ALLOWED_DOMAINS=example.com` and `MCP_DRAFT_MAILBOXES=support@example.com`. A person still sends each draft from the app.
@@ -206,6 +206,8 @@ MCP tools always return message bodies as plain text, never the stored HTML, and
 `check_mail` and `search_emails` cover every mailbox the client can read unless it names one. Neither reads honeypot mailboxes unless named, and `check_mail` also skips mailboxes hidden from All inboxes. If a mailbox can't be read, its address is listed in `unavailable`.
 
 `list_follow_ups` and `set_follow_up` work on the list behind the Today page. Setting a follow-up needs the "organize" level, and Today names the client that did it. The name is the one the client gives itself.
+
+Only one agent at a time can answer a conversation. `draft_reply`, `send_reply`, `create_draft` and `update_draft` take an `agent` name, such as "Support desk", and claim the conversation under it. `claim_conversation` does the same before an agent starts reading. Until the claim ends, those tools refuse any other name. A claim ends 2 hours after its agent last used it, and lasts longer while that agent's answer waits for approval. Today shows who is answering, and a person can free a conversation under Follow up, or deny the waiting answer. Agents choose their own names, so this prevents double answers but is not an access control. `send_email` starts a new conversation and is not checked.
 
 Mail sent to an address that has no mailbox goes to catch-all intel, which the MCP server does not expose. Create a mailbox for each address an MCP client should read.
 

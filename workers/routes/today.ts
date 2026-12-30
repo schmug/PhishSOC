@@ -12,7 +12,7 @@
 import { Hono } from "hono";
 import type { TodayResponse } from "../../shared/follow-up";
 import { FollowUpInput } from "../../shared/follow-up";
-import { getAccessIdentity, type AccessVariables } from "../lib/access-identity";
+import { getAccessIdentity, isInteractive, type AccessVariables } from "../lib/access-identity";
 import { getMailboxStub } from "../lib/email-helpers";
 import { readInboxMailboxes } from "../lib/inbox-mailboxes";
 import { requireMailbox, type MailboxContext } from "../lib/mailbox";
@@ -82,8 +82,19 @@ followUpRoutes.use("/follow-ups/*", requireMailbox);
 followUpRoutes.use("/agent-actions/*", requireMailbox);
 
 followUpRoutes.get("/follow-ups/:threadId", async (c) => {
-	const row = await c.var.mailboxStub.getFollowUp(c.req.param("threadId"));
-	return c.json({ followUp: row });
+	const threadId = c.req.param("threadId");
+	const stub = c.var.mailboxStub;
+	const [followUp, claim] = await Promise.all([stub.getFollowUp(threadId), stub.getClaim(threadId)]);
+	return c.json({ followUp, claim });
+});
+
+// Lets any agent answer again. For a signed-in person, never a service token.
+followUpRoutes.delete("/follow-ups/:threadId/claim", async (c) => {
+	if (!isInteractive(getAccessIdentity(c)) && !import.meta.env.DEV) {
+		return c.json({ error: "Only a signed-in person can free a conversation." }, 403);
+	}
+	await c.var.mailboxStub.clearClaim(c.req.param("threadId"));
+	return c.json({ ok: true });
 });
 
 followUpRoutes.put("/follow-ups/:threadId", async (c) => {

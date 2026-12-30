@@ -5,12 +5,12 @@
 import { Button } from "@cloudflare/kumo";
 import { BellRingingIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { MAX_FOLLOW_UP_NOTE, type FollowUp, type FollowUpInput } from "shared/follow-up";
+import { MAX_FOLLOW_UP_NOTE, type Claim, type FollowUp, type FollowUpInput } from "shared/follow-up";
 import ToolButton from "~/components/email-panel/ToolButton";
 import { useBackLayer } from "~/hooks/useBackLayer";
 import { useFeedback } from "~/lib/feedback";
 import { formatDue, reminderChoices } from "~/lib/follow-up";
-import { useFollowUp, useSetFollowUp } from "~/queries/today";
+import { useClearClaim, useFollowUp, useSetFollowUp } from "~/queries/today";
 
 const ROW = "w-full rounded-md px-2 text-left text-ink hover:bg-paper-2 transition-colors max-md:py-3 max-md:text-[15px] md:py-1.5 md:text-sm";
 
@@ -64,6 +64,7 @@ export default function FollowUpButton({ mailboxId, threadId }: { mailboxId: str
 							mailboxId={mailboxId}
 							threadId={threadId}
 							current={data?.followUp ?? null}
+							claim={data?.claim ?? null}
 							onClose={() => setOpen(false)}
 						/>
 					) : (
@@ -86,17 +87,20 @@ function FollowUpMenu({
 	mailboxId,
 	threadId,
 	current,
+	claim,
 	onClose,
 }: {
 	mailboxId: string;
 	threadId: string;
 	current: FollowUp | null;
+	claim: Claim | null;
 	onClose: () => void;
 }) {
 	const [note, setNote] = useState(current?.state === "done" ? "" : (current?.note ?? ""));
 	const [onlyIfNoReply, setOnlyIfNoReply] = useState(current?.state === "waiting");
 	const [custom, setCustom] = useState("");
 	const setFollowUp = useSetFollowUp();
+	const clearClaim = useClearClaim();
 	const feedback = useFeedback();
 	const status = current && currentText(current);
 
@@ -119,6 +123,32 @@ function FollowUpMenu({
 
 	return (
 		<fieldset disabled={setFollowUp.isPending} className="flex flex-col gap-1">
+			{claim && (
+				<div className="mb-1 flex items-center justify-between gap-2 border-b border-line px-2 pb-2 text-sm text-ink">
+					<span className="min-w-0">
+						{claim.expires_at
+							? `${claim.agent} is answering, until ${formatDue(claim.expires_at)}`
+							: `${claim.agent} wrote an answer that waits for your approval`}
+					</span>
+					{claim.expires_at && <Button
+						size="sm"
+						variant="secondary"
+						className="shrink-0 max-md:h-11"
+						disabled={clearClaim.isPending}
+						onClick={() =>
+							clearClaim.mutate(
+								{ mailboxId, threadId },
+								{
+									onSuccess: () => feedback.success("Any agent can answer this now."),
+									onError: () => feedback.error("Couldn't free the conversation."),
+								},
+							)
+						}
+					>
+						Free it
+					</Button>}
+				</div>
+			)}
 			{status && <div className="px-2 pb-1 text-xs text-ink-3">{status}</div>}
 			<input
 				type="text"
