@@ -2,6 +2,7 @@
 
 import type { AgentAction, FollowUpItem } from "shared/follow-up";
 import { getFolderDisplayName } from "shared/folders";
+import { intentLabel } from "shared/intent";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -30,6 +31,8 @@ export function reasonText(item: FollowUpItem): string {
 	switch (item.reason) {
 		case "replied":
 			return "They replied";
+		case "asked":
+			return intentLabel(item.intent) ?? "New message";
 		case "due":
 			return "Reminder due";
 		case "no_reply":

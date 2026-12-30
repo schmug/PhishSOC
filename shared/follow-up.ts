@@ -37,6 +37,8 @@ export interface FollowUp {
 export type FollowUpReason =
 	/** They answered, and nobody here has since. */
 	| "replied"
+	/** Someone wrote for the first time and wants an answer. */
+	| "asked"
 	/** Someone put it on the list. */
 	| "flagged"
 	/** Its reminder is due. */
@@ -55,6 +57,8 @@ export interface FollowUpItem {
 	subject: string | null;
 	sender: string | null;
 	date: string | null;
+	/** What the newest message's sender wants, see shared/intent.ts. */
+	intent: string | null;
 	reason: FollowUpReason;
 	due_at: string | null;
 	note: string;

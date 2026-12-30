@@ -421,7 +421,7 @@ export class EmailMCP extends McpAgent<Env> {
 		// ── list_follow_ups ────────────────────────────────────────
 		this.server.tool(
 			"list_follow_ups",
-			"List conversations that need action, over every mailbox you can read: replies nobody has answered, follow-ups a person or an agent set, and reminders that are due. `later` holds what is waiting on someone else or scheduled. Read a conversation with get_thread before acting on it.",
+			"List conversations that need action, over every mailbox you can read: replies nobody has answered, first messages from people who want an answer (`intent` says what they want), follow-ups a person or an agent set, and reminders that are due. `later` holds what is waiting on someone else or scheduled. Read a conversation with get_thread before acting on it.",
 			{
 				mailboxIds: z.array(z.string()).min(1).max(100).optional().describe("Only these mailboxes. Default: all you can read, except honeypots"),
 				includeLater: z.boolean().default(false).describe("Also return conversations that are waiting or scheduled"),
