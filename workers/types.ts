@@ -95,6 +95,12 @@ export interface Env extends Cloudflare.Env {
 	 */
 	SECURITY_ALERT_WEBHOOK_URL?: string;
 	/**
+	 * Ping URL of the outside monitor for the hourly mail check. Unset turns
+	 * the check off. See docs/mail-check.md. Set with
+	 * `wrangler secret put MAIL_CHECK_PING_URL`.
+	 */
+	MAIL_CHECK_PING_URL?: string;
+	/**
 	 * Optional operator webhook for ops-visibility "new mail" notifications
 	 * (issue #563). When set, every non-honeypot, non-report-ingested inbound
 	 * email POSTs a `{"text": "..."}` chat message here — the shape Google

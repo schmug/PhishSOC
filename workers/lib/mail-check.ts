@@ -3,9 +3,9 @@
 /**
  * Hourly mail check. The cron sends a real email to a hidden mailbox. When it
  * comes back through Email Routing and `receiveEmail` stores and scans it, the
- * check passes. `GET /mail-check` tells an outside uptime monitor whether one
- * passed recently, so the alert never depends on this Worker or its mail:
- * silence counts as a failure. Setup is in docs/mail-check.md.
+ * check passes and we ping an outside monitor. The monitor alerts when a ping
+ * is late, so the alert never depends on this Worker or its mail. Setup is in
+ * docs/mail-check.md.
  */
 
 import { sendEmail } from "../email-sender";
@@ -17,25 +17,43 @@ import { stripDefaultEqual } from "./mailbox-settings";
 
 /** Outside `mailboxes/`, so it never shows up as a mailbox. */
 const STATE_KEY = "mail-check/state.json";
-/** One hour between checks, plus time for a slow delivery. */
-const FRESH_MS = 75 * 60 * 1000;
 /** The classifier sometimes times out, so a failed scan is tried again. */
 const MAX_ATTEMPTS = 3;
 
-/** An outside monitor looks for this text. Changing it sets off the alert. */
-export const MAIL_CHECK_OK = "mail check: ok";
+const PING_TRIES = 3;
+const PING_TIMEOUT_MS = 10_000;
 
 interface MailCheckState {
 	/** Subject of the message we are waiting for. */
 	subject?: string;
 	attempt?: number;
-	/** When a message was last received and scanned. */
-	lastOkAt?: number;
 }
 
 function addressOf(env: Env): string | null {
 	const domain = (env.MAIL_CHECK_DOMAIN as string | undefined)?.trim().toLowerCase();
 	return domain ? `${MAIL_CHECK_LOCALPART}@${domain}` : null;
+}
+
+/**
+ * Tell the monitor that the check passed, or why it failed. Never throws: a
+ * ping that doesn't get through is late, and the monitor alerts on that.
+ */
+async function ping(env: Env, problem?: string): Promise<void> {
+	const base = env.MAIL_CHECK_PING_URL?.trim().replace(/\/+$/, "");
+	if (!base) return;
+	for (let i = 1; i <= PING_TRIES; i++) {
+		try {
+			const res = await fetch(problem ? `${base}/fail` : base, {
+				method: "POST",
+				body: problem ?? "ok",
+				signal: AbortSignal.timeout(PING_TIMEOUT_MS),
+			});
+			if (res.ok) return;
+			console.error(`mail check: ping ${i} of ${PING_TRIES} returned ${res.status}`);
+		} catch (e) {
+			console.error(`mail check: ping ${i} of ${PING_TRIES} failed:`, (e as Error).message);
+		}
+	}
 }
 
 async function readState(env: Env): Promise<MailCheckState> {
@@ -46,7 +64,7 @@ async function readState(env: Env): Promise<MailCheckState> {
 async function send(env: Env, address: string, attempt: number): Promise<void> {
 	const subject = `PhishSOC mail check ${crypto.randomUUID()}`;
 	// Stored first: the message can arrive before send() returns.
-	await env.BUCKET.put(STATE_KEY, JSON.stringify({ ...(await readState(env)), subject, attempt }));
+	await env.BUCKET.put(STATE_KEY, JSON.stringify({ subject, attempt } satisfies MailCheckState));
 	await sendEmail(env.EMAIL, {
 		to: address,
 		from: address,
@@ -55,10 +73,20 @@ async function send(env: Env, address: string, attempt: number): Promise<void> {
 	});
 }
 
-/** Hourly cron. Does nothing until MAIL_CHECK_DOMAIN is set. */
+/** Hourly cron. Does nothing until MAIL_CHECK_DOMAIN and MAIL_CHECK_PING_URL are set. */
 export async function sendMailCheck(env: Env): Promise<void> {
 	const address = addressOf(env);
-	if (!address) return;
+	if (!address || !env.MAIL_CHECK_PING_URL) return;
+	try {
+		await startCheck(env, address);
+	} catch (e) {
+		const problem = `send failed: ${(e as Error).message}`;
+		console.error(`mail check: ${problem}`);
+		await ping(env, problem);
+	}
+}
+
+async function startCheck(env: Env, address: string): Promise<void> {
 	const key = `mailboxes/${address}.json`;
 	if (!(await env.BUCKET.head(key))) {
 		// Always scan, and never let a run of good messages skip the classifier.
@@ -109,26 +137,13 @@ export async function receiveMailCheck(
 		if (deleted === null) problem = "it was not stored";
 	}
 	if (!problem) {
-		await env.BUCKET.put(STATE_KEY, JSON.stringify({ lastOkAt: Date.now() } satisfies MailCheckState));
+		await env.BUCKET.delete(STATE_KEY);
+		await ping(env);
 		return;
 	}
 
 	const attempt = state.attempt ?? 1;
 	console.error(`mail check: attempt ${attempt} of ${MAX_ATTEMPTS} failed: ${problem}`);
 	if (attempt < MAX_ATTEMPTS) await send(env, inbound.mailboxId, attempt + 1);
-}
-
-/** Public, so it says only whether the check passes. */
-export async function mailCheckResponse(env: Env): Promise<Response> {
-	let ok = false;
-	try {
-		const { lastOkAt } = addressOf(env) ? await readState(env) : {};
-		ok = lastOkAt !== undefined && Date.now() - lastOkAt < FRESH_MS;
-	} catch (e) {
-		console.error("mail check: state read failed:", (e as Error).message);
-	}
-	return new Response(ok ? MAIL_CHECK_OK : "mail check: failing", {
-		status: ok ? 200 : 503,
-		headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-	});
+	else await ping(env, problem);
 }
