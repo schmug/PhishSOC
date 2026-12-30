@@ -10,9 +10,10 @@
  *   2. For each mailbox with `intel.feeds`, fetch each feed (If-None-Match).
  *   3. Parse entries (domain or URL, ignore `#` comments).
  *   4. Build a bloom filter and store under KV key `intel:{feedId}:bloom`.
- *   5. Write a single `intel:{feedId}:exact-blob` JSON array (deduplicated,
- *      capped at EXACT_KEY_CAP entries) so we can confirm a bloom hit
- *      without false positives (one blob per feed, not one key per entry).
+ *   5. Write the entries (deduplicated, capped at EXACT_KEY_CAP) as JSON
+ *      arrays so we can confirm a bloom hit without false positives: one
+ *      `intel:{feedId}:exact-blob`, or EXACT_SHARDS of them for a big feed.
+ *      Never one key per entry.
  *   6. Update `intel_feed_state` row on the mailbox DO.
  *
  * Lookup flow:
@@ -31,6 +32,7 @@ import {
 	checkBloom,
 	createBloom,
 	deserializeBloom,
+	fnv1a,
 	serializeBloom,
 } from "./bloom";
 import { findCidrMatch, parseCidr, parseIpv4, type Ipv4Cidr } from "./cidr";
@@ -40,7 +42,18 @@ import { resolveMailboxSettings } from "../lib/mailbox-settings";
 import { getDomainSettings } from "../lib/domain-settings";
 import { canonicalFeedUrl, normalizeHost } from "../lib/url-canonical";
 
-const EXACT_KEY_CAP = 2000; // per-feed cap — exact blob stores at most this many entries
+/**
+ * Most entries per feed that can confirm a match. Entries past it are in the
+ * bloom only, so a link to one is a weak signal, never a confirmed hit.
+ */
+export const EXACT_KEY_CAP = 100_000;
+/**
+ * A feed with more entries than this is split over EXACT_SHARDS exact blobs.
+ * A lookup loads one blob per link that hits the bloom, so its size bounds what
+ * a message full of listed links can cost.
+ */
+export const EXACT_SHARD_THRESHOLD = 5000;
+export const EXACT_SHARDS = 20;
 
 /**
  * Limit for one feed download, body included. abuse.ch says a slow export can
@@ -53,21 +66,34 @@ export const FEED_TIMEOUT_MS = 180_000;
 function bloomKey(feedId: string) {
 	return `intel:${feedId}:bloom`;
 }
-/** Single blob key holding a JSON array of up to EXACT_KEY_CAP exact-match values. */
-function exactBlobKey(feedId: string) {
-	return `intel:${feedId}:exact-blob`;
+/** Keys of a feed's exact blobs, each a JSON array of exact-match values. */
+function exactKeys(feedId: string, shards = 1): string[] {
+	const key = `intel:${feedId}:exact-blob`;
+	return shards === 1 ? [key] : Array.from({ length: shards }, (_, i) => `${key}:${i}`);
+}
+
+/**
+ * Which exact blob holds `value`. Url values go by origin + path, so the exact
+ * link and every derived-tier entry for it are in the same blob.
+ */
+function exactShard(value: string, shards = 1): number {
+	if (shards === 1) return 0;
+	const end = value.search(/[?#]/);
+	return fnv1a(end === -1 ? value : value.slice(0, end), 0) % shards;
 }
 
 /**
  * Ingest format of a domain/url feed's bloom + exact blob, stored as KV
- * metadata (`{ format }`) on the exact blob. Bump it whenever
- * `parseFeedBody` or `feedBloomKeys` output changes: `refreshFeed` treats
+ * metadata (`{ format }`) on each exact blob. Bump it whenever
+ * `parseFeedBody` or `feedBloomKeys` output, or what the exact blobs hold,
+ * changes: `refreshFeed` treats
  * blobs without the current format as not intact, so the next fetch is
  * unconditional and rebuilds them rather than a 304 renewing them forever.
  *   1 (implicit, no metadata): raw lines, values-only bloom.
  *   2: canonical values (`canonicalFeedUrl` / `normalizeHost`) + path keys.
+ *   3: up to 100,000 exact values (was 2,000), split over blobs when large.
  */
-export const FEED_BLOB_FORMAT = 2;
+export const FEED_BLOB_FORMAT = 3;
 
 /** Request headers that can make a feed server answer 304 (lowercase). */
 const VALIDATOR_HEADERS = new Set(["if-none-match", "if-modified-since"]);
@@ -445,41 +471,37 @@ async function refreshFeed(
 	// carries no body, so the only way to renew their TTL (KV has no touch
 	// operation) is to rewrite the values just read — and if any blob has
 	// already TTL-expired, only an unconditional 200 can rebuild it.
-	const requiredBlobs: Array<{ key: string; type: "arrayBuffer" | "text" }> =
-		feed.kind === "ip-cidr"
-			? [{ key: cidrKey(feed.id), type: "text" }]
-			: [
-					{ key: bloomKey(feed.id), type: "arrayBuffer" },
-					{ key: exactBlobKey(feed.id), type: "text" },
-				];
 	const existingBlobs: Array<{
 		key: string;
 		value: ArrayBuffer | string;
 		metadata?: { format: number };
 	}> = [];
-	let formatCurrent = feed.kind === "ip-cidr";
-	for (const blob of requiredBlobs) {
-		if (blob.key === exactBlobKey(feed.id)) {
-			const { value, metadata } = await env.BLOOM_KV.getWithMetadata<{ format?: number }>(
-				blob.key,
-				"text",
-			);
-			formatCurrent = metadata?.format === FEED_BLOB_FORMAT;
-			if (value !== null) {
-				existingBlobs.push({ key: blob.key, value, metadata: { format: FEED_BLOB_FORMAT } });
-			}
-			continue;
-		}
-		const value =
-			blob.type === "arrayBuffer"
-				? await env.BLOOM_KV.get(blob.key, "arrayBuffer")
-				: await env.BLOOM_KV.get(blob.key, "text");
-		if (value !== null) existingBlobs.push({ key: blob.key, value });
-	}
 	// Intact = every required blob is alive AND carries the current ingest
 	// format. A 304 only renews what is stored, so blobs from an older build
 	// would otherwise be renewed forever and never pick up the new format.
-	const blobsIntact = existingBlobs.length === requiredBlobs.length && formatCurrent;
+	let blobsIntact = false;
+	if (feed.kind === "ip-cidr") {
+		const value = await env.BLOOM_KV.get(cidrKey(feed.id), "text");
+		if (value !== null) {
+			existingBlobs.push({ key: cidrKey(feed.id), value });
+			blobsIntact = true;
+		}
+	} else {
+		const value = await env.BLOOM_KV.get(bloomKey(feed.id), "arrayBuffer");
+		const filter = value && deserializeBloom(value);
+		if (filter) {
+			existingBlobs.push({ key: bloomKey(feed.id), value });
+			blobsIntact = true;
+			for (const key of exactKeys(feed.id, filter.shards)) {
+				const exact = await env.BLOOM_KV.getWithMetadata<{ format?: number }>(key, "text");
+				if (exact.value === null || exact.metadata?.format !== FEED_BLOB_FORMAT) {
+					blobsIntact = false;
+					break;
+				}
+				existingBlobs.push({ key, value: exact.value, metadata: { format: FEED_BLOB_FORMAT } });
+			}
+		}
+	}
 
 	const headers: Record<string, string> = { ...(feed.headers ?? {}) };
 	// Conditional GET only while every required blob is still alive in KV — a
@@ -559,19 +581,26 @@ async function refreshFeed(
 	const bloomKeys = feedBloomKeys(values, feed.kind);
 	const bloom = createBloom(bloomKeys.length);
 	for (const v of bloomKeys) addToBloom(bloom, v);
+
+	// Write a bounded subset of exact-match values, split over a fixed number of
+	// blobs when there are many: at most EXACT_SHARDS + 1 KV writes per refresh,
+	// never one per entry. Deduped first, so duplicates don't waste the cap.
+	const exactSlice = [...new Set(values)].slice(0, EXACT_KEY_CAP);
+	if (exactSlice.length > EXACT_SHARD_THRESHOLD) bloom.shards = EXACT_SHARDS;
+	const keys = exactKeys(feed.id, bloom.shards);
+	const blobs: string[][] = keys.map(() => []);
+	for (const v of exactSlice) blobs[exactShard(v, bloom.shards)].push(v);
+	for (const [i, key] of keys.entries()) {
+		await env.BLOOM_KV.put(key, JSON.stringify(blobs[i]), {
+			expirationTtl: ttlSeconds,
+			metadata: { format: FEED_BLOB_FORMAT },
+		});
+	}
+	// The bloom goes last: it says how many exact blobs there are, so they must
+	// exist by the time a lookup reads it.
 	await env.BLOOM_KV.put(bloomKey(feed.id), serializeBloom(bloom), {
 		// Bounded TTL — a dead cron should eventually stop consulting stale data.
 		expirationTtl: ttlSeconds,
-	});
-
-	// Write a bounded subset of exact-match values as a single JSON blob.
-	// This reduces KV writes from O(entries) to O(1) per feed per refresh.
-	// Deduped first: url-kind values repeat hostnames, and duplicates would
-	// waste the cap.
-	const exactSlice = [...new Set(values)].slice(0, EXACT_KEY_CAP);
-	await env.BLOOM_KV.put(exactBlobKey(feed.id), JSON.stringify(exactSlice), {
-		expirationTtl: ttlSeconds,
-		metadata: { format: FEED_BLOB_FORMAT },
 	});
 
 	await stub.upsertIntelFeedState(feed.id, {
@@ -811,13 +840,15 @@ async function matchUrlAgainstFeeds(
 		// would never confirm and would only risk a shared-host false
 		// positive (e.g. github.com).
 		const candidates = feed.kind === "domain" ? [host] : urlCandidates;
-		// The exact blob is ~200 KB and this runs per URL on the security
+		// An exact blob is up to ~500 KB and this runs per URL on the security
 		// pipeline's hot path — fetch it lazily on the first bloom hit, at
-		// most once per feed.
+		// most once per feed. One blob covers every candidate below: they share
+		// their origin + path.
+		const exactKey = exactKeys(feed.id, filter.shards)[exactShard(candidates[0], filter.shards)];
 		let exactSet: Set<string> | null | undefined;
 		for (const v of candidates) {
 			if (!checkBloom(filter, v)) continue;
-			if (exactSet === undefined) exactSet = await loadExactSet(env, feed.id);
+			if (exactSet === undefined) exactSet = await loadExactSet(env, exactKey);
 			// No exact blob (missing or unparseable) → degrade to a bloom-only
 			// hit (`confirmed: false`) rather than throwing out of the lookup.
 			if (exactSet?.has(v))
@@ -836,7 +867,7 @@ async function matchUrlAgainstFeeds(
 		if (feed.kind !== "url" || !parts || derivedFeedIds.has(feed.id)) continue;
 		if (exactSet === undefined) {
 			if (probes && !probes.some((p) => checkBloom(filter, p))) continue;
-			exactSet = await loadExactSet(env, feed.id);
+			exactSet = await loadExactSet(env, exactKey);
 		}
 		if (!exactSet) continue;
 		const hit = findDerived(exactSet, parts);
@@ -861,15 +892,15 @@ async function matchUrlAgainstFeeds(
 }
 
 /**
- * Load a feed's exact-match blob. Returns null when the key is missing or
+ * Load one of a feed's exact blobs. Returns null when the key is missing or
  * unparseable — a bloom hit then degrades to `confirmed: false` (bloom-only)
  * instead of failing the whole lookup.
  */
 async function loadExactSet(
 	env: Env,
-	feedId: string,
+	key: string,
 ): Promise<Set<string> | null> {
-	const raw = await env.BLOOM_KV.get(exactBlobKey(feedId), "text");
+	const raw = await env.BLOOM_KV.get(key, "text");
 	if (!raw) return null;
 	try {
 		const parsed: unknown = JSON.parse(raw);
