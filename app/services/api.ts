@@ -28,6 +28,7 @@ import type {
 	UnifiedInboxResponse,
 } from "~/types";
 import type { BlockRule } from "shared/blocklist";
+import type { DraftRequest } from "shared/draft";
 import type { Claim, FollowUp, FollowUpInput, TodayResponse } from "shared/follow-up";
 import type { McpAccess } from "shared/mcp-access";
 
@@ -334,6 +335,8 @@ const api = {
 	clearClaim: (mailboxId: string, threadId: string) => del<{ ok: true }>(`${followUpUrl(mailboxId, threadId)}/claim`),
 	setFollowUp: (mailboxId: string, threadId: string, input: FollowUpInput) =>
 		put<{ ok: true }>(followUpUrl(mailboxId, threadId), input),
+	requestDraft: (mailboxId: string, threadId: string, input: DraftRequest) =>
+		post<{ ok: true }>(`${followUpUrl(mailboxId, threadId)}/draft`, input),
 	undoAgentAction: (mailboxId: string, id: number) =>
 		post<{ ok: true }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/agent-actions/${id}/undo`),
 

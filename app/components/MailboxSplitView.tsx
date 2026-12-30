@@ -20,6 +20,8 @@ interface MailboxSplitViewProps {
 	fromPicker?: ComposeFromPicker;
 	/** The open message left this folder. Defaults to closing it. */
 	onDone?: () => void;
+	/** Shown for the selected row instead of the message. */
+	panel?: ReactNode;
 }
 
 export default function MailboxSplitView({
@@ -30,6 +32,7 @@ export default function MailboxSplitView({
 	folder,
 	fromPicker,
 	onDone,
+	panel,
 }: MailboxSplitViewProps) {
 	const isPanelOpen = selectedEmailId !== null || isComposing;
 	const { closePanel, closeCompose, isAgentPanelOpen } = useUIStore();
@@ -58,14 +61,14 @@ export default function MailboxSplitView({
 						// for both, so the composer takes the screen.
 						<div className="flex flex-col h-full">
 							<div className="hidden md:block flex-1 min-h-0">
-								<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />
+								{panel ?? <EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />}
 							</div>
 							<div className="h-full md:h-[56%] md:border-t md:border-line-strong">
 								<ComposePanel mailboxId={mailboxId} folder={folder} fromPicker={fromPicker} />
 							</div>
 						</div>
 					) : selectedEmailId ? (
-						<EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />
+						(panel ?? <EmailPanel emailId={selectedEmailId} mailboxId={mailboxId} folder={folder} onDone={onDone} />)
 					) : null}
 				</div>
 			)}

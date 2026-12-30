@@ -55,7 +55,7 @@ PhishSOC started as a fork of Cloudflare's [agentic-inbox](https://github.com/cl
 
 - Every send is classified into Tier 0 (no friction), Tier 1 (passkey step-up), or Tier 2 (step-up plus typed confirmation). Signals include external recipients, lookalike domains, BEC/credential language, risky attachments, replies to quarantined mail, and an outbound LLM check.
 - Step-up is an app-layer WebAuthn assertion bound to the payload and to the Cloudflare Access identity. See [docs/step-up-auth.md](docs/step-up-auth.md).
-- Agent-authored drafts are bumped a tier, and the agent cannot send without explicit confirmation.
+- Agent-authored drafts are bumped a tier (unless they only answer someone who wrote first), and the agent cannot send without explicit confirmation.
 
 ### SOC workflow
 
@@ -199,7 +199,7 @@ Four optional Worker variables set an upper limit that the levels above cannot e
 
 For a client that should read one domain and only draft replies from one mailbox, set `MCP_READ_ONLY=true`, `MCP_ALLOWED_DOMAINS=example.com` and `MCP_DRAFT_MAILBOXES=support@example.com`. A person still sends each draft from the app.
 
-`update_draft` only changes messages in the Drafts folder, and drafts written over MCP count as agent-written, even after an edit, so sending one gets the stricter send-risk tier.
+`update_draft` only changes messages in the Drafts folder, and drafts written over MCP count as agent-written, even after an edit, so sending one gets the stricter send-risk tier unless it only answers someone who wrote first.
 
 MCP tools always return message bodies as plain text, never the stored HTML, and add a `content_notice` field saying the content is sender-written. Longer bodies are cut and marked `body_truncated: true`. List and search snippets are plain text too, and those rows leave out empty fields.
 

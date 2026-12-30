@@ -5,6 +5,7 @@
 import { Input } from "@cloudflare/kumo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
+import { parseDraftOptions } from "shared/draft";
 import { Folders } from "shared/folders";
 import EmailPanelDialogs from "~/components/email-panel/EmailPanelDialogs";
 import EmailPanelHeader from "~/components/email-panel/EmailPanelHeader";
@@ -328,6 +329,10 @@ export default function EmailPanel({
 	const handleSendDraft = async (draftMsg?: Email) => {
 		let target = draftMsg || email;
 		if (!mailboxId || !currentMailbox) return;
+		if (parseDraftOptions(target.draft_options)) {
+			feedback.info("This draft holds more than one answer. Pick one in Today, or edit it here.");
+			return;
+		}
 		setIsSending(true);
 		try {
 			if (!target.recipient || !target.subject) {

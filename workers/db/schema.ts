@@ -57,6 +57,8 @@ export const emails = sqliteTable("emails", {
 	// What the sender wants (shared/intent.ts). NULL when not sorted.
 	intent: text("intent"),
 	created_by: text("created_by").default("user"),
+	// Answers to choose from, on a draft (JSON, shared/draft.ts).
+	draft_options: text("draft_options"),
 	// Outbound send-risk record (JSON `SendRiskRecord`, see
 	// workers/security/send-risk.ts) for rows written to SENT. NULL for
 	// inbound mail and sends that predate migration 32.

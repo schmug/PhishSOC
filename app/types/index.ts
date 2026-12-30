@@ -209,6 +209,10 @@ export interface Email {
 	intent?: string | null;
 	needs_reply?: boolean;
 	has_draft?: boolean;
+	/** Who wrote a draft or a sent mail. */
+	created_by?: "agent" | "user" | null;
+	/** Answers to choose from, on a draft (JSON, shared/draft.ts). */
+	draft_options?: string | null;
 	// Security pipeline verdict (null when the pipeline didn't run)
 	security_verdict?: string | null;
 	/** Sender-blocklist rule that filed this message into Spam (JSON {id, match, tier}). */

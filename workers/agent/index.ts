@@ -35,8 +35,11 @@ import {
 	toolListEmails,
 	toolMarkEmailRead,
 	toolMoveEmail,
+	toolOfferReplies,
 	toolSearchEmails,
 } from "../lib/tools";
+import { voicePrompt, writingSamples } from "../lib/voice";
+import { MAX_DRAFT_OPTIONS } from "../../shared/draft";
 import type { Env } from "../types";
 
 // AI SDK v6 changed tool() overloads significantly. We define tools as plain
@@ -269,6 +272,48 @@ function createEmailTools(env: Env, mailboxId: string) {
 	};
 }
 
+/** Added to the prompt when the assistant drafts by itself. */
+const OWNER_DECIDES_PROMPT = `
+
+## When only the owner can decide
+Use offer_replies instead of draft_reply when a good answer depends on something only the owner knows or decides: money, free keys or copies, dates, saying yes or no to an offer, or their plans. Give two or three answers that decide differently, not the same answer in other words. For everything else, use draft_reply. That includes someone who reports a problem: ask them for the one or two things needed to look into it.
+
+Never make up a fact, the cause of a problem, what happened to someone's data, a date, a price or a promise.`;
+
+/** Only for mail being answered right now, so the model can't choose who gets the answer. */
+function createOfferReplies(env: Env, mailboxId: string, email: { emailId: string; sender: string; subject: string }) {
+	return defineTool({
+		description:
+			"Save two or three different replies to this email for the owner to choose from, when only the owner can decide the answer. This does NOT send.",
+		parameters: z.object({
+			question: z.string().describe("What the owner has to decide, as one short question to them"),
+			options: z
+				.array(
+					z.object({
+						label: z.string().describe("What this answer does, in two to six words"),
+						body: z.string().describe("The full plain text reply. No HTML."),
+					}),
+				)
+				.min(2)
+				.max(MAX_DRAFT_OPTIONS),
+		}),
+		execute: async ({ question, options }): Promise<unknown> =>
+			logged(
+				env,
+				mailboxId,
+				{ actor: "Assistant", action: "draft", created: (r: object) => (r as { draftId?: string }).draftId },
+				() =>
+					toolOfferReplies(env, mailboxId, {
+						originalEmailId: email.emailId,
+						to: email.sender,
+						subject: /^re:/i.test(email.subject) ? email.subject : `Re: ${email.subject}`,
+						question,
+						options,
+					}),
+			),
+	});
+}
+
 // Use `any` for the Env generic to avoid type conflicts between the custom
 // SEND_EMAIL binding shape and the AIChatAgent constraint.  The actual env
 // is fully typed inside the tools via the closure.
@@ -279,7 +324,7 @@ export class EmailAgent extends AIChatAgent<any> {
 		const workersai = createWorkersAI({ binding: env.AI });
 		const tools = createEmailTools(env, mailboxId);
 		const settings = await resolveMailboxSettings(env, mailboxId);
-		const systemPrompt = resolveSystemPrompt(settings.agentSystemPrompt);
+		const systemPrompt = resolveSystemPrompt(settings.agentSystemPrompt) + voicePrompt(await writingSamples(env, mailboxId));
 
 		const result = streamText({
 			model: workersai(settings.agentModel as Parameters<typeof workersai>[0]),
@@ -312,6 +357,9 @@ export class EmailAgent extends AIChatAgent<any> {
 					sender: string;
 					subject: string;
 					threadId: string;
+					requested?: boolean;
+					instruction?: string;
+					draft?: string;
 				};
 				const result = await this.handleNewEmail(emailData);
 				return new Response(JSON.stringify(result), {
@@ -343,6 +391,11 @@ export class EmailAgent extends AIChatAgent<any> {
 			score: number;
 			explanation: string;
 		} | null;
+		/** A person asked for this draft. */
+		requested?: boolean;
+		/** How a person wants `draft` changed. */
+		instruction?: string;
+		draft?: string;
 	}) {
 		// Respect the security pipeline: if the email was quarantined, blocked, or
 		// tagged as suspicious, skip the auto-draft and log why.
@@ -388,11 +441,15 @@ export class EmailAgent extends AIChatAgent<any> {
 		}
 		const env = this.env as Env;
 		// An outside agent is answering this conversation, so a second draft would only confuse.
-		if (await getMailboxStub(env, emailData.mailboxId).getClaim(emailData.threadId)) return;
+		// A person who asks for one gets it.
+		if (!emailData.requested && (await getMailboxStub(env, emailData.mailboxId).getClaim(emailData.threadId))) return;
 		const workersai = createWorkersAI({ binding: env.AI });
-		const tools = createEmailTools(env, emailData.mailboxId);
+		const { instruction } = emailData;
+		const tools = {
+			...createEmailTools(env, emailData.mailboxId),
+			...(instruction ? {} : { offer_replies: createOfferReplies(env, emailData.mailboxId, emailData) }),
+		};
 		const settings = await resolveMailboxSettings(env, emailData.mailboxId);
-		const systemPrompt = resolveSystemPrompt(settings.agentSystemPrompt);
 
 		// Pre-read the email and thread so the agent has full context
 		// without needing to waste tool calls discovering it
@@ -535,7 +592,7 @@ export class EmailAgent extends AIChatAgent<any> {
 			return;
 		}
 
-		let autoPrompt = `A new email just arrived. Draft an appropriate response using draft_reply.
+		let autoPrompt = `${instruction ? "The owner wants another draft of the answer to this email." : "A new email just arrived. Draft an appropriate response."}
 
 Email details:
 - Mailbox: ${emailData.mailboxId}
@@ -558,9 +615,23 @@ ${threadContext}`;
 This is the first message in the thread (no prior conversation).`;
 		}
 
+		if (instruction) {
+			autoPrompt += `
+
+The draft so far:
+${emailData.draft?.trim() || "(none)"}
+
+The owner asks for this: ${instruction}`;
+		}
+
 		autoPrompt += `
 
-Based on the email content and thread context above, draft a reply using draft_reply. If you need more context, use get_thread with thread ID "${emailData.threadId}".`;
+Based on the email content and thread context above, draft a reply${instruction ? " using draft_reply" : ""}. If you need more context, use get_thread with thread ID "${emailData.threadId}".`;
+
+		const systemPrompt =
+			resolveSystemPrompt(settings.agentSystemPrompt) +
+			voicePrompt(await writingSamples(env, emailData.mailboxId)) +
+			(instruction ? "" : OWNER_DECIDES_PROMPT);
 
 		// Fresh context for auto-draft -- don't include prior chat history
 		// to avoid confusing the model with old messages and tool calls
@@ -589,7 +660,7 @@ Based on the email content and thread context above, draft a reply using draft_r
 			const draftToolCalled = result.steps.some((step) =>
 				step.toolCalls.some(
 					(tc) =>
-						tc.toolName === "draft_reply" || tc.toolName === "draft_email",
+						tc.toolName === "draft_reply" || tc.toolName === "draft_email" || tc.toolName === "offer_replies",
 				),
 			);
 
@@ -622,6 +693,7 @@ Based on the email content and thread context above, draft a reply using draft_r
 							in_reply_to: emailData.emailId,
 							email_references: null,
 							thread_id: emailData.threadId,
+							created_by: "agent",
 						},
 						[],
 					);
