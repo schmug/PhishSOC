@@ -89,6 +89,7 @@ import { emptyDkimPosture, fetchDkimPosture, mergeDkimPosture, probeDkimSelector
 import { emptyDnssecPosture, fetchDnssecPosture } from "./dnssec/posture";
 import { listTextModels } from "./lib/text-models";
 import { skipsAutoDraft } from "./lib/auto-draft";
+import { classifyIntent } from "./security/intent";
 import { goesToSpam } from "./security/spam-routing";
 import { fetchHubCorroborationCount } from "./intel/hub-corroboration";
 import { loadHubCredentials } from "./lib/hub-config";
@@ -2066,15 +2067,17 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	// Confident spam skips the Inbox (issue #736). Sidecar mail stays put: its
 	// real inbox is the provider's.
 	let filedAsSpam = false;
+	let knownContact = false;
 	if (securityVerdict?.classification?.label === "spam" && !spamRule && !normalized.providerMessageId) {
 		try {
 			const { security } = await resolveMailboxSettings(env, mailboxId);
 			const sender = parsedEmail.from?.address;
+			knownContact = await (stub as any).isKnownContact(sender ?? "", joinedThread ? threadId : null);
 			filedAsSpam =
 				goesToSpam(securityVerdict, {
 					minConfidence: security.spam_folder_min_confidence,
 					learningMode: security.learning_mode,
-					knownContact: await (stub as any).isKnownContact(sender ?? "", joinedThread ? threadId : null),
+					knownContact,
 				}) && (await stub.moveEmail(messageId, Folders.SPAM));
 			if (filedAsSpam && (subjectMatchedThread || joinedThread)) await (stub as any).detachEmailFromThread(messageId);
 		} catch (e) {
@@ -2135,6 +2138,26 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 		await stub.notifyNewEmail(messageId, finalFolder);
 	} catch (e) {
 		console.error("notifyNewEmail failed:", (e as Error).message);
+	}
+
+	// What the sender wants, for Today and the lists. Only for scanned mail in
+	// the Inbox. Nothing waits for it, and it can't change the verdict. Sidecar
+	// mail is answered in the provider's own inbox.
+	if (securityVerdict && !pipelineFailed && finalFolder === Folders.INBOX && !normalized.providerMessageId) {
+		ctx.waitUntil(
+			(async () => {
+				const sender = parsedEmail.from?.address ?? "";
+				const { intent } = await classifyIntent(env.AI, {
+					subject: parsedEmail.subject || "",
+					sender,
+					bodyHtml: parsedEmail.html || parsedEmail.text || "",
+					automatic: skipsAutoDraft({ sender, headers: parsedEmail.headers }),
+					// Someone can also "reply" to their own earlier mail.
+					answersUs: joinedThread && (await (stub as any).isKnownContact("", threadId)),
+				});
+				await stub.setIntent(messageId, intent);
+			})().catch((e) => console.error("intent sorting failed:", (e as Error).message)),
+		);
 	}
 
 	// Ops-visibility webhook (issue #563) — a separate, higher-volume channel
@@ -2264,7 +2287,8 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 	const noAnswerExpected = skipsAutoDraft({
 		sender: parsedEmail.from?.address,
 		headers: parsedEmail.headers,
-		label: securityVerdict?.classification?.label,
+		// The spam label is often wrong about someone who answers our own mail.
+		label: knownContact && joinedThread ? null : securityVerdict?.classification?.label,
 	});
 	if (spamRule || noAnswerExpected || mailboxSettings.raw?.sidecar || !mailboxSettings.autoDraft.enabled) {
 		return result;

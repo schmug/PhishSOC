@@ -205,6 +205,8 @@ export interface Email {
 	thread_count?: number;
 	thread_unread_count?: number;
 	participants?: string;
+	/** What the sender wants (shared/intent.ts); null when not sorted. */
+	intent?: string | null;
 	needs_reply?: boolean;
 	has_draft?: boolean;
 	// Security pipeline verdict (null when the pipeline didn't run)

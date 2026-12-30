@@ -62,6 +62,7 @@ export type ThreadedEmailRow = {
 	security_verdict: string | null;
 	security_score: number | null;
 	snippet: string | null;
+	intent: string | null;
 	thread_count: number;
 	thread_unread_count: number;
 	participants: string;
@@ -130,7 +131,7 @@ export function _getThreadedEmailsImpl(
 			lif.id, lif.subject, lif.sender, lif.recipient, lif.date,
 			lif.read, lif.starred, lif.thread_id, lif.folder_id,
 			lif.in_reply_to, lif.email_references,
-			lif.security_verdict, lif.security_score, lif.snippet,
+			lif.security_verdict, lif.security_score, lif.snippet, lif.intent,
 			cs.thread_count, cs.thread_unread_count, cs.participants,
 			-- They answered us last. A first message we never answered isn't
 			-- counted, or every newsletter would need a reply.

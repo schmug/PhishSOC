@@ -21,6 +21,7 @@ import SenderAvatar from "~/components/SenderAvatar";
 import VerdictPill from "~/components/phishsoc/VerdictPill";
 import { verdictActionToPill } from "~/components/phishsoc/verdict";
 import { SWIPE_COMMIT, useSwipe } from "~/hooks/useSwipe";
+import { intentLabel } from "shared/intent";
 import { formatParticipants, getSnippetText } from "~/lib/utils";
 import { parseVerdict, type Email } from "~/types";
 
@@ -75,8 +76,10 @@ export default function EmailListRow({
 	// address wrote the whole conversation there is room for its domain too.
 	const domain =
 		!email.participants || !email.participants.includes(",") ? email.sender.split("@")[1] : undefined;
+	// Flagged mail shows its warning only, and a plain message needs no label.
+	const intent = flagged || email.intent === "personal" ? null : intentLabel(email.intent);
 	const hasMeta =
-		!!mailboxLabel || !!email.has_draft || !!email.needs_reply || !!flagged;
+		!!mailboxLabel || !!email.has_draft || !!email.needs_reply || !!flagged || !!intent;
 
 	return (
 		<div className="relative overflow-hidden border-b border-line" {...handlers}>
@@ -155,6 +158,7 @@ export default function EmailListRow({
 				{hasMeta && (
 					<div className="col-span-2 mt-1.5 flex min-w-0 items-center gap-2 @3xl:order-2 @3xl:col-span-1 @3xl:col-start-3 @3xl:mt-0 @3xl:max-w-[340px]">
 						<EmailVerdictPill email={email} />
+						{intent && <span className="shrink-0 text-[12px] text-ink-2">{intent}</span>}
 						{email.has_draft && (
 							<span className="shrink-0 text-[12px] font-medium text-accent">Draft</span>
 						)}
