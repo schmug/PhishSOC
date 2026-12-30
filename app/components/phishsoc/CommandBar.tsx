@@ -7,6 +7,7 @@ import {
 	MoonIcon,
 	SparkleIcon,
 	SunIcon,
+	ListChecksIcon,
 	TrayIcon,
 } from "@phosphor-icons/react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export default function CommandBar({
 	const add = (label: string, run: () => void, rest: Partial<Command> = {}) =>
 		commands.push({ id: `${label} ${rest.hint ?? ""}`, label, run, ...rest });
 
+	add("Today", go("/today"), { icon: <ListChecksIcon size={16} />, also: "follow-ups reminders to do agents approve" });
 	add("All inboxes", go("/inbox"), { icon: <TrayIcon size={16} />, also: "mail" });
 	if (mailboxId) {
 		const base = `/mailbox/${encodeURIComponent(mailboxId)}`;

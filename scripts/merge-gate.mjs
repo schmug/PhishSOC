@@ -42,7 +42,7 @@ export const RISKY = [
 	/^app\/components\/SenderAvatar\.tsx$/,
 	// Sends mail, approves a send, or signs in.
 	/^app\/components\/(Compose|Passkey|Push|SendRisk|Agent)/,
-	/^app\/routes\/send-requests?\.tsx$/,
+	/^app\/routes\/(send-requests?|today)\.tsx$/,
 	// Changes who has access, what is blocked, or where data goes.
 	/^app\/components\/(Acl|Block|Claude|Hub|MCP|Mcp|NewEmailWebhook|NotPhish|ReportPhish|Security|Sidecar)/,
 	/^app\/components\/phishsoc\/(AgentPanelSlot|OrgAgentPanel|Shell)\.tsx$/,

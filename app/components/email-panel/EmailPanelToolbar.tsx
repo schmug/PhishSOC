@@ -24,6 +24,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Folders } from "shared/folders";
 import BlockSenderButton from "~/components/BlockSenderButton";
+import FollowUpButton from "~/components/FollowUpButton";
 import NotPhishButton from "~/components/NotPhishButton";
 import ToolButton from "~/components/email-panel/ToolButton";
 import ReportPhishButton from "~/components/ReportPhishButton";
@@ -147,6 +148,9 @@ export default function EmailPanelToolbar({
 					}
 					onClick={onToggleStar}
 				/>
+				{!isDraftFolder && mailboxId ? (
+					<FollowUpButton mailboxId={mailboxId} threadId={email.thread_id ?? email.id} />
+				) : null}
 				<ToolButton
 					label="More actions"
 					icon={<DotsThreeVerticalIcon size={20} weight="bold" />}

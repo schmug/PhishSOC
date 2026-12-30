@@ -16,15 +16,13 @@
 
 import { Hono } from "hono";
 import { Folders } from "../../shared/folders";
-import { listMailboxes } from "../lib/email-helpers";
-import { callerEmailFromJwt, callerGroupsFromJwt, readMailboxAcl } from "../lib/mailbox-acl";
-import { sidecarConfigOf } from "../lib/sidecar-config";
+import { readInboxMailboxes } from "../lib/inbox-mailboxes";
+import { callerEmailFromJwt, callerGroupsFromJwt } from "../lib/mailbox-acl";
 import {
 	decodeCursor,
 	mergeInboxPages,
 	selectInboxMailboxes,
 	type InboxCursor,
-	type InboxMailboxFlags,
 	type InboxRow,
 	type PerMailboxInboxPage,
 } from "../lib/unified-inbox";
@@ -57,35 +55,7 @@ unifiedInboxRoutes.get("/", async (c) => {
 		? Math.min(Math.max(parsedLimit, 1), UNIFIED_INBOX_MAX_LIMIT)
 		: UNIFIED_INBOX_DEFAULT_LIMIT;
 
-	const mailboxes = await listMailboxes(c.env.BUCKET);
-	const [acls, flags] = await Promise.all([
-		Promise.all(mailboxes.map((m) => readMailboxAcl(c.env, m.id))),
-		Promise.all(
-			mailboxes.map(async (m): Promise<InboxMailboxFlags | null> => {
-				// Read the mailbox tier blob directly: getMailboxSettings swallows R2
-				// and JSON errors and returns {}, which would read as "not a honeypot,
-				// not hidden" and leak lure mail into the list. All three flags live
-				// on the mailbox tier only. A missing blob (deleted since the list
-				// call) also counts as unreadable.
-				try {
-					const obj = await c.env.BUCKET.get(`mailboxes/${m.id}.json`);
-					if (!obj) throw new Error("settings blob missing");
-					const raw = (await obj.json()) as {
-						honeypot?: { enabled?: boolean };
-						hideFromAllInboxes?: unknown;
-					} | null;
-					return {
-						honeypot: !!raw?.honeypot?.enabled,
-						sidecar: !!sidecarConfigOf(raw),
-						hidden: raw?.hideFromAllInboxes === true,
-					};
-				} catch (err) {
-					console.error("unified-inbox: settings read failed:", m.id, (err as Error)?.message);
-					return null;
-				}
-			}),
-		),
-	]);
+	const { mailboxes, acls, flags } = await readInboxMailboxes(c.env);
 	const { selected, unreadable } = selectInboxMailboxes(
 		mailboxes,
 		acls,

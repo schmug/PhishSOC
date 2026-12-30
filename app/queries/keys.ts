@@ -23,6 +23,8 @@ export const queryKeys = {
 		all: ["unified-inbox"] as const,
 		page: (before: string | null) => ["unified-inbox", before ?? "head"] as const,
 	},
+	today: ["today"] as const,
+	followUp: (mailboxId: string, threadId: string) => ["follow-up", mailboxId, threadId] as const,
 	folders: {
 		list: (mailboxId: string) => ["folders", mailboxId] as const,
 	},

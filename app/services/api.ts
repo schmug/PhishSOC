@@ -28,6 +28,7 @@ import type {
 	UnifiedInboxResponse,
 } from "~/types";
 import type { BlockRule } from "shared/blocklist";
+import type { FollowUp, FollowUpInput, TodayResponse } from "shared/follow-up";
 import type { McpAccess } from "shared/mcp-access";
 
 /** The send fields a WebAuthn step-up binds its challenge to (#376). */
@@ -128,6 +129,10 @@ function post<T>(
 
 function sendRequestsBase(mailboxId: string) {
 	return `/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/send-requests`;
+}
+
+function followUpUrl(mailboxId: string, threadId: string) {
+	return `/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/follow-ups/${encodeURIComponent(threadId)}`;
 }
 
 /** x-confirmation-token header opts for a step-up–gated send (#285). */
@@ -321,6 +326,15 @@ const api = {
 	// Unified All inboxes (spec 2026-09-26).
 	listUnifiedInbox: ({ before }: { before: string | null }) =>
 		get<UnifiedInboxResponse>("/api/v1/inbox", { params: before ? { before } : {} }),
+
+	// Today
+	getToday: (opts?: { signal?: AbortSignal }) => get<TodayResponse>("/api/v1/today", { signal: opts?.signal }),
+	getFollowUp: (mailboxId: string, threadId: string, opts?: { signal?: AbortSignal }) =>
+		get<{ followUp: FollowUp | null }>(followUpUrl(mailboxId, threadId), { signal: opts?.signal }),
+	setFollowUp: (mailboxId: string, threadId: string, input: FollowUpInput) =>
+		put<{ ok: true }>(followUpUrl(mailboxId, threadId), input),
+	undoAgentAction: (mailboxId: string, id: number) =>
+		post<{ ok: true }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/agent-actions/${id}/undo`),
 
 	// Dashboard
 	getDashboardSummary: (mailboxId: string, opts?: { signal?: AbortSignal }) =>

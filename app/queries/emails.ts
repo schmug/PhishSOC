@@ -115,6 +115,7 @@ function useInvalidateEmailData() {
 			queryKey: queryKeys.folders.list(mailboxId),
 		});
 		qc.invalidateQueries({ queryKey: queryKeys.unifiedInbox.all });
+		qc.invalidateQueries({ queryKey: queryKeys.today });
 	};
 }
 
@@ -199,6 +200,7 @@ export function useUpdateEmail() {
 				queryKey: queryKeys.folders.list(mailboxId),
 			});
 			qc.invalidateQueries({ queryKey: queryKeys.unifiedInbox.all });
+			qc.invalidateQueries({ queryKey: queryKeys.today });
 		},
 	});
 }
@@ -217,6 +219,7 @@ export function useMarkThreadRead() {
 				queryKey: queryKeys.folders.list(mailboxId),
 			});
 			qc.invalidateQueries({ queryKey: queryKeys.unifiedInbox.all });
+			qc.invalidateQueries({ queryKey: queryKeys.today });
 		},
 	});
 }

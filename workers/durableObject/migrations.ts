@@ -842,6 +842,35 @@ export const mailboxMigrations: Migration[] = [
                 );
         `,
 	},
+	{
+		// Follow-ups and the agent log, see follow-ups.ts. Dates are ISO-8601
+		// UTC, like emails.date, because they are compared with it as text.
+		name: "43_follow_ups",
+		sql: `
+            CREATE TABLE IF NOT EXISTS follow_ups (
+                thread_id    TEXT PRIMARY KEY,
+                state        TEXT NOT NULL,
+                due_at       TEXT,
+                note         TEXT NOT NULL DEFAULT '',
+                set_by       TEXT NOT NULL,
+                set_by_agent INTEGER NOT NULL DEFAULT 0,
+                updated_at   TEXT NOT NULL,
+                notified     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS agent_actions (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                at        TEXT NOT NULL,
+                actor     TEXT NOT NULL,
+                action    TEXT NOT NULL,
+                email_id  TEXT,
+                thread_id TEXT,
+                subject   TEXT,
+                detail    TEXT,
+                undo      TEXT,
+                undone    INTEGER NOT NULL DEFAULT 0
+            );
+        `,
+	},
 ];
 
 /**
