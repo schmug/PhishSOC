@@ -42,6 +42,14 @@ import { canonicalFeedUrl, normalizeHost } from "../lib/url-canonical";
 
 const EXACT_KEY_CAP = 2000; // per-feed cap — exact blob stores at most this many entries
 
+/**
+ * Limit for one feed download, body included. abuse.ch says a slow export can
+ * take up to two hours, but feeds refresh one after another and a
+ * cron run is stopped at 15 minutes, so keep the sum over the default feeds
+ * below that.
+ */
+export const FEED_TIMEOUT_MS = 180_000;
+
 function bloomKey(feedId: string) {
 	return `intel:${feedId}:bloom`;
 }
@@ -379,7 +387,7 @@ async function fetchFeed(
 	feed: FeedDefinition,
 	headers: Record<string, string>,
 ): Promise<Response> {
-	const init = { headers, signal: AbortSignal.timeout(15000) };
+	const init = { headers, signal: AbortSignal.timeout(FEED_TIMEOUT_MS) };
 	const key = feedUrlKey(env, feed);
 	if (!key) return fetch(feed.url, init);
 	const encoded = encodeURIComponent(key);
@@ -387,6 +395,29 @@ async function fetchFeed(
 		return await fetch(feed.url.replace(FEED_KEY_PLACEHOLDER, () => encoded), init);
 	} catch (e) {
 		throw new Error((e as Error).message.replaceAll(encoded, FEED_KEY_PLACEHOLDER));
+	}
+}
+
+/**
+ * Read a feed's body. A failure says how much had arrived, which tells a slow
+ * download from a server that sent nothing. It names the error only by type,
+ * because the message can quote the URL and its key.
+ */
+async function readFeedBody(res: Response, feed: FeedDefinition): Promise<string> {
+	if (!res.body) return "";
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let text = "";
+	let bytes = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return text + decoder.decode();
+			bytes += value.byteLength;
+			text += decoder.decode(value, { stream: true });
+		}
+	} catch (e) {
+		throw new Error(`${feed.url} stopped after ${bytes} bytes (${(e as Error).name})`);
 	}
 }
 
@@ -488,7 +519,7 @@ async function refreshFeed(
 	}
 	if (!res.ok) throw new Error(`${feed.url} returned ${res.status}`);
 
-	const body = await res.text();
+	const body = await readFeedBody(res, feed);
 
 	if (feed.kind === "ip-cidr") {
 		// CIDR feeds use a separate storage path: a JSON blob of
