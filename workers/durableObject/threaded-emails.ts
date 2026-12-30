@@ -11,6 +11,7 @@
  * OFFSET is ignored when `before` is set.
  */
 
+import { draftAuthorName } from "../../shared/draft";
 import type { SqlLike } from "./catchall-intel";
 import { _withSnippets } from "./snippets";
 
@@ -68,6 +69,8 @@ export type ThreadedEmailRow = {
 	participants: string;
 	needs_reply: boolean;
 	has_draft: boolean;
+	/** The AI that wrote the newest draft. Null when a person did, or with no draft. */
+	draft_author: string | null;
 };
 
 export function _getThreadedEmailsImpl(
@@ -100,6 +103,7 @@ export function _getThreadedEmailsImpl(
 				SUM(CASE WHEN read = 1 THEN 1 ELSE 0 END) as thread_read_count,
 				GROUP_CONCAT(DISTINCT sender) as participants,
 				SUM(CASE WHEN folder_id = 'draft' THEN 1 ELSE 0 END) as has_draft,
+				MAX(CASE WHEN folder_id = 'draft' THEN date || '|' || json_object('created_by', created_by, 'drafted_by', drafted_by) END) as newest_draft,
 				SUM(CASE WHEN folder_id = 'sent' THEN 1 ELSE 0 END) as sent_count
 			FROM all_emails_with_conversation
 			WHERE conversation_id IN (
@@ -139,7 +143,8 @@ export function _getThreadedEmailsImpl(
 				AND cs.sent_count > 0
 				AND cs.thread_read_count > 0
 				THEN 1 ELSE 0 END as needs_reply,
-			CASE WHEN cs.has_draft > 0 THEN 1 ELSE 0 END as has_draft
+			CASE WHEN cs.has_draft > 0 THEN 1 ELSE 0 END as has_draft,
+			cs.newest_draft
 		FROM latest_in_folder lif
 		JOIN conversation_stats cs ON lif.conversation_id = cs.conversation_id
 		LEFT JOIN latest_message_per_conversation lmc
@@ -155,7 +160,7 @@ export function _getThreadedEmailsImpl(
 		q.before?.id ?? null,
 	);
 
-	return _withSnippets(sql, [...result] as any[]).map((row: any) => ({
+	return _withSnippets(sql, [...result] as any[]).map(({ newest_draft, ...row }: any) => ({
 		...row,
 		read: !!row.read,
 		starred: !!row.starred,
@@ -164,6 +169,7 @@ export function _getThreadedEmailsImpl(
 		participants: row.participants || row.sender,
 		needs_reply: !!row.needs_reply,
 		has_draft: !!row.has_draft,
+		draft_author: newest_draft ? draftAuthorName(JSON.parse(newest_draft.slice(newest_draft.indexOf("|") + 1))) : null,
 	}));
 }
 

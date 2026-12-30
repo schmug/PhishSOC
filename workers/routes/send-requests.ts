@@ -151,6 +151,7 @@ sendRequestRoutes.post("/send-requests/:requestId/edit", requirePerson, async (c
 			thread_id: request.originalRef ? request.threadId : draftId,
 			// An edit doesn't change who wrote it, same as update_draft.
 			created_by: "agent",
+			drafted_by: request.draftedBy ?? request.agent ?? null,
 		},
 	);
 	if (!moved) return c.json(NOT_PENDING, 409);

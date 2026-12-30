@@ -209,8 +209,12 @@ export interface Email {
 	intent?: string | null;
 	needs_reply?: boolean;
 	has_draft?: boolean;
+	/** The AI that wrote the newest draft; null when a person did. */
+	draft_author?: string | null;
 	/** Who wrote a draft or a sent mail. */
 	created_by?: "agent" | "user" | null;
+	/** Name of the AI whose draft it started from; null when a person wrote it. */
+	drafted_by?: string | null;
 	/** Answers to choose from, on a draft (JSON, shared/draft.ts). */
 	draft_options?: string | null;
 	// Security pipeline verdict (null when the pipeline didn't run)
@@ -293,6 +297,9 @@ export interface SendRequest {
 	subject: string;
 	attachments: Array<{ id: string; filename: string; size: number }>;
 	requestedBy: string | null;
+	agent?: string;
+	/** The AI that wrote the mail. */
+	draftedBy?: string;
 	createdAt: number;
 	expiresAt: number;
 	decidedBy: string | null;

@@ -57,6 +57,8 @@ export const emails = sqliteTable("emails", {
 	// What the sender wants (shared/intent.ts). NULL when not sorted.
 	intent: text("intent"),
 	created_by: text("created_by").default("user"),
+	// Name of the AI that wrote the draft this came from (migration 47). NULL when a person did.
+	drafted_by: text("drafted_by"),
 	// Answers to choose from, on a draft (JSON, shared/draft.ts).
 	draft_options: text("draft_options"),
 	// Outbound send-risk record (JSON `SendRiskRecord`, see

@@ -95,12 +95,14 @@ describe("drafts", () => {
 
 	it("credits a draft sent unchanged to the assistant and an edited one to the person", async () => {
 		const options = JSON.stringify({ question: "Pay?", options: [{ label: "Yes", body: "Hi,\n\nYes." }, { label: "No", body: "Hi,\n\nNo." }] });
-		const row = { created_by: "agent", body: "<div>Hi,<br><br>Yes.</div><br><blockquote>q</blockquote>", draft_options: options };
+		const row = { created_by: "agent", drafted_by: "Support desk", body: "<div>Hi,<br><br>Yes.</div><br><blockquote>q</blockquote>", draft_options: options };
 		const stub = { getEmail: async (id: string) => (id === "d" ? row : null) };
-		expect(await resolveAuthor(stub, "d", "<p>Hi,</p><p>Yes.</p><blockquote>q</blockquote>")).toBe("agent");
-		expect(await resolveAuthor(stub, "d", "<div>Hi,<br><br>No.</div>")).toBe("agent");
-		expect(await resolveAuthor(stub, "d", "<div>Hey,<br><br>No.</div>")).toBe("user");
-		expect(await resolveAuthor(stub, undefined, "x")).toBe("user");
-		expect(await resolveAuthor(stub, "gone", "x")).toBe("user");
+		// The name stays when a person edits the draft.
+		const by = (created_by: string) => ({ created_by, drafted_by: "Support desk" });
+		expect(await resolveAuthor(stub, "d", "<p>Hi,</p><p>Yes.</p><blockquote>q</blockquote>")).toEqual(by("agent"));
+		expect(await resolveAuthor(stub, "d", "<div>Hi,<br><br>No.</div>")).toEqual(by("agent"));
+		expect(await resolveAuthor(stub, "d", "<div>Hey,<br><br>No.</div>")).toEqual(by("user"));
+		expect(await resolveAuthor(stub, undefined, "x")).toEqual({ created_by: "user", drafted_by: null });
+		expect(await resolveAuthor(stub, "gone", "x")).toEqual({ created_by: "user", drafted_by: null });
 	});
 });

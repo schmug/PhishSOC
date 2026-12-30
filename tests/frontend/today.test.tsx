@@ -49,7 +49,7 @@ const incoming = {
 };
 const draft = {
 	id: "d1", thread_id: "t1", folder_id: "draft", sender: "a@x.test", recipient: "dana@y.test", subject: "Re: Quote", date: "2026-12-01T01:00:00.000Z",
-	body: "<div>Hey Dana,<br>It is free.</div><br><blockquote>On Monday</blockquote>", in_reply_to: "e1", created_by: "agent", draft_options: null as string | null,
+	body: "<div>Hey Dana,<br>It is free.</div><br><blockquote>On Monday</blockquote>", in_reply_to: "e1", created_by: "agent", drafted_by: "Support desk", draft_options: null as string | null,
 };
 const today: TodayResponse = {
 	needs_you: [{
@@ -139,6 +139,7 @@ describe("a task", () => {
 		const box = screen.getByLabelText(/Your answer to dana@y.test/);
 		expect(box).toHaveValue("Hey Dana,\nIt is free.");
 		await user.type(box, " <3");
+		expect(screen.getByText("Drafted by Support desk (AI)")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Approve and send" }));
 		await waitFor(() => expect(api.replyToEmail).toHaveBeenCalled());
 		expect(api.replyToEmail.mock.calls[0].slice(0, 2)).toEqual(["a@x.test", "e1"]);
@@ -160,6 +161,7 @@ describe("a task", () => {
 		await openTask();
 		expect(await screen.findByLabelText(/Your answer to dana@y.test/)).toHaveValue("Hey Dana,\nIt is free. Half");
 		expect(screen.getByLabelText("Tell the assistant what to change")).toHaveValue("Shorter");
+		expect(screen.getByText("Drafted by Support desk (AI)")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Approve and send" }));
 		await waitFor(() => expect(api.deleteEmail).toHaveBeenCalled());
 		expect(sent().text).toContain("Half");
@@ -175,6 +177,7 @@ describe("a task", () => {
 		await user.click(screen.getByRole("button", { name: "Say no" }));
 		await user.click(screen.getByRole("button", { name: "Show the whole mail" }));
 		await user.click(screen.getByRole("button", { name: "Back to the answer" }));
+		expect(screen.getByText("Drafted by Support desk (AI)")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Approve and send" }));
 		await waitFor(() => expect(sent().text).toContain("not for sale"));
 	});
@@ -184,9 +187,11 @@ describe("a task", () => {
 		api.preflightEmail.mockResolvedValue({ tier: 2, reasons: ["Agent-authored draft"] });
 		const user = await openTask();
 		const phrase = await screen.findByLabelText('Type "dana@y.test" to confirm', {}, { timeout: 3000 });
+		expect(screen.getByText("Drafted by Support desk (AI)")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Approve and send" }));
 		expect(stepUp).not.toHaveBeenCalled();
 		await user.type(phrase, "dana@y.test");
+		expect(screen.getByText("Drafted by Support desk (AI)")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Approve and send" }));
 		await waitFor(() => expect(api.replyToEmail).toHaveBeenCalled());
 		expect(stepUp.mock.calls[0][0]).toMatchObject({ tier: 2, body: sent().html, to: sent().to, subject: sent().subject });

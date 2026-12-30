@@ -568,6 +568,7 @@ export class EmailMCP extends McpAgent<Env> {
 					isPlainText: plainDrafts,
 					runVerifyDraft: true,
 					createdBy: draftAuthor,
+					draftedBy: args.agent,
 				}),
 			);
 			return mcpResult(result);
@@ -653,6 +654,7 @@ export class EmailMCP extends McpAgent<Env> {
 						in_reply_to: args.in_reply_to,
 						thread_id: args.thread_id,
 						createdBy: draftAuthor,
+						draftedBy: args.agent,
 					}),
 			);
 			if ("error" in result) {
@@ -728,6 +730,7 @@ export class EmailMCP extends McpAgent<Env> {
 				subject: args.subject,
 				bodyHtml: args.bodyHtml,
 				createdBy: draftAuthor,
+				draftedBy: args.agent,
 			});
 			if ("error" in result) {
 				if (result.error === "Draft not found") {
@@ -831,7 +834,12 @@ export class EmailMCP extends McpAgent<Env> {
 				message = { ...message, bodyHtml: textToHtml(message.bodyHtml) };
 			}
 			return mcpResult(
-				await requestSend(env, this.ctx, mailboxId, { ...message, agent, requestedBy: this.#callerEmail }),
+				await requestSend(env, this.ctx, mailboxId, {
+					...message,
+					agent,
+					draftedBy: agent ?? actor(),
+					requestedBy: this.#callerEmail,
+				}),
 			);
 		};
 
@@ -882,7 +890,7 @@ export class EmailMCP extends McpAgent<Env> {
 					mailboxId,
 					confirmationToken,
 					message,
-					() => toolSendReply(env, mailboxId, { ...message, confirmationToken }),
+					() => toolSendReply(env, mailboxId, { ...message, draftedBy: agent, confirmationToken }),
 					agent,
 				);
 			},
@@ -933,7 +941,7 @@ export class EmailMCP extends McpAgent<Env> {
 					...(attachments && attachments.length > 0 ? { attachments } : {}),
 				};
 				return sendOrRequest(mailboxId, confirmationToken, message, () =>
-					toolSendEmail(env, mailboxId, { ...message, confirmationToken }),
+					toolSendEmail(env, mailboxId, { ...message, draftedBy: actor(), confirmationToken }),
 				);
 			},
 		);

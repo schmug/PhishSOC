@@ -185,6 +185,8 @@ interface EmailData {
 	 * owner's style from "user" (workers/lib/voice.ts).
 	 */
 	created_by?: "agent" | "user";
+	/** Name of the AI that wrote the draft this came from. Kept when a person edits it. */
+	drafted_by?: string | null;
 	/** Answers to choose from, on a draft (JSON, shared/draft.ts). */
 	draft_options?: string | null;
 	/**
@@ -429,7 +431,7 @@ export class MailboxDO extends DurableObject<Env> {
 					lp.id, lp.subject, lp.sender, lp.recipient, lp.date,
 					lp.read, lp.starred, lp.thread_id, lp.folder_id,
 					lp.in_reply_to, lp.email_references,
-					lp.snippet,
+					lp.snippet, lp.created_by, lp.drafted_by,
 					ds.thread_count, ds.thread_unread_count, ds.participants
 				FROM latest_per_group lp
 				JOIN draft_stats ds ON lp.draft_group_key = ds.draft_group_key
@@ -1077,6 +1079,7 @@ export class MailboxDO extends DurableObject<Env> {
 				raw_headers: email.raw_headers ?? null,
 				blocked_by_rule: email.blocked_by_rule ?? null,
 				created_by: email.created_by ?? "user",
+				drafted_by: email.drafted_by ?? null,
 				draft_options: email.draft_options ?? null,
 				send_risk: email.send_risk ?? null,
 			})

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { SqlLike } from "../../workers/durableObject/catchall-intel";
 import { _countThreadedEmailsImpl, _getThreadedEmailsImpl } from "../../workers/durableObject/threaded-emails";
 
-type Seed = { id: string; date: string; thread_id?: string; folder_id?: string; read?: number; subject?: string };
+type Seed = { id: string; date: string; thread_id?: string; folder_id?: string; read?: number; subject?: string; created_by?: string; drafted_by?: string };
 
 function makeDb(rows: Seed[]): SqlLike {
 	const db = new DatabaseSync(":memory:");
@@ -22,15 +22,15 @@ function makeDb(rows: Seed[]): SqlLike {
 			id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, subject TEXT, sender TEXT, recipient TEXT,
 			date TEXT, read INTEGER DEFAULT 0, starred INTEGER DEFAULT 0, body TEXT,
 			in_reply_to TEXT, email_references TEXT, thread_id TEXT,
-			security_verdict TEXT, security_score INTEGER, snippet TEXT, intent TEXT
+			security_verdict TEXT, security_score INTEGER, snippet TEXT, intent TEXT, created_by TEXT DEFAULT 'user', drafted_by TEXT
 		);
 	`);
 	const ins = db.prepare(
-		`INSERT INTO emails (id, folder_id, subject, sender, recipient, date, read, starred, body, in_reply_to, email_references, thread_id)
-		 VALUES (?, ?, ?, 'x@ext.test', 'me@a.test', ?, ?, 0, 'body', NULL, NULL, ?)`,
+		`INSERT INTO emails (id, folder_id, subject, sender, recipient, date, read, starred, body, in_reply_to, email_references, thread_id, created_by, drafted_by)
+		 VALUES (?, ?, ?, 'x@ext.test', 'me@a.test', ?, ?, 0, 'body', NULL, NULL, ?, ?, ?)`,
 	);
 	for (const r of rows) {
-		ins.run(r.id, r.folder_id ?? "inbox", r.subject ?? `subject ${r.id}`, r.date, r.read ?? 0, r.thread_id ?? null);
+		ins.run(r.id, r.folder_id ?? "inbox", r.subject ?? `subject ${r.id}`, r.date, r.read ?? 0, r.thread_id ?? null, r.created_by ?? "user", r.drafted_by ?? null);
 	}
 	return {
 		exec<T = Record<string, unknown>>(query: string, ...params: unknown[]): Iterable<T> {
@@ -49,6 +49,22 @@ describe("_getThreadedEmailsImpl", () => {
 		const sql = flat();
 		expect(_getThreadedEmailsImpl(sql, { folder: "inbox", limit: 2, offset: 0 }).map((r) => r.id)).toEqual(["e-c", "e-b"]);
 		expect(_getThreadedEmailsImpl(sql, { folder: "inbox", limit: 2, offset: 2 }).map((r) => r.id)).toEqual(["e-a"]);
+	});
+
+	it("names the AI that wrote the conversation's newest draft", () => {
+		const author = (...drafts: Array<Partial<Seed>>) =>
+			_getThreadedEmailsImpl(
+				makeDb([
+					{ id: "in", date: T10, thread_id: "t" },
+					...drafts.map((d, i) => ({ id: `d${i}`, date: `2026-09-02T1${i}:00:00.000Z`, thread_id: "t", folder_id: "draft", ...d })),
+				]),
+				{ folder: "inbox", limit: 1, offset: 0 },
+			)[0].draft_author;
+		const desk = { created_by: "agent", drafted_by: "Support desk" };
+		expect(author(desk)).toBe("Support desk");
+		expect(author(desk, { created_by: "agent" })).toBe("AI");
+		expect(author(desk, {})).toBeNull();
+		expect(author()).toBeNull();
 	});
 
 	it("returns only rows strictly after the cursor", () => {

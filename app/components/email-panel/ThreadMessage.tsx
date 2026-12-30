@@ -12,6 +12,7 @@ import {
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
+import { draftedByText } from "shared/draft";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
 import SenderAvatar from "~/components/SenderAvatar";
@@ -89,6 +90,7 @@ export default function ThreadMessage({
 	const flagged = verdictActionToPill(parseVerdict(email.security_verdict)?.action)?.tone;
 	const containerClassName = `${!isLast ? "border-b border-line" : ""} ${isDraft ? "border-l-2 border-l-accent bg-accent-tint/30" : ""}`;
 	const senderLabel = isDraft ? "Draft reply" : isSelf ? "You" : email.sender;
+	const draftedBy = draftedByText(email);
 	const contentId = `thread-message-content-${email.id}`;
 
 	if (!isExpanded) {
@@ -106,6 +108,7 @@ export default function ThreadMessage({
 						<div className="flex items-center justify-between gap-3">
 							<span className="text-sm font-medium text-ink truncate">
 								{senderLabel}
+								{draftedBy && <span className="font-normal text-ink-3">, {draftedBy.replace(/^D/, "d")}</span>}
 							</span>
 							<span className="text-xs text-ink-3 shrink-0">
 								{formatListDate(email.date)}
@@ -151,6 +154,7 @@ export default function ThreadMessage({
 								{isDraft && <Badge variant="outline">Draft</Badge>}
 							</div>
 							<div className="mt-0.5 text-[13px] text-ink-3 break-all">To: {email.recipient}</div>
+							{draftedBy && <div className="mt-0.5 break-words text-[13px] text-ink-2">{draftedBy}</div>}
 						</div>
 					</div>
 					<div className="flex items-center gap-1 shrink-0">

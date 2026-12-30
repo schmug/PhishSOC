@@ -70,6 +70,7 @@ describe("answering a conversation", () => {
 		expect((await call(tool, { ...args, agent: "Support desk" })).isError).toBe(false);
 		expect(stub.claimConversation).toHaveBeenCalledWith([target], "Support desk");
 		expect(fn()).toHaveBeenCalledTimes(1);
+		expect(JSON.stringify((fn() as ReturnType<typeof vi.fn>).mock.calls[0])).toContain('"draftedBy":"Support desk"');
 		if (tool === "send_reply") {
 			expect(lib.requestSend).toHaveBeenCalledWith(expect.anything(), undefined, MB, expect.objectContaining({ agent: "Support desk" }));
 		}

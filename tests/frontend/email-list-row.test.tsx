@@ -36,6 +36,22 @@ describe("EmailListRow", () => {
 		expect(screen.queryByTestId("row-mailbox")).toBeNull();
 	});
 
+	it("says who wrote a draft, in Drafts only", () => {
+		renderRow({ email: { ...EMAIL, folder_id: "draft", created_by: "agent", drafted_by: "Support desk" } });
+		expect(screen.getByTestId("row-author")).toHaveTextContent("By Support desk (AI)");
+	});
+
+	it("says who drafted the answer to a received mail", () => {
+		renderRow({ email: { ...EMAIL, folder_id: "inbox", has_draft: true, draft_author: "Support desk" } });
+		expect(screen.getByText(/by Support desk \(AI\)/)).toHaveTextContent("Draft by Support desk (AI)");
+	});
+
+	it("shows no author on a person's draft or on received mail", () => {
+		renderRow({ email: { ...EMAIL, folder_id: "draft", created_by: "user" } });
+		renderRow({ email: { ...EMAIL, folder_id: "inbox", created_by: "user" } });
+		expect(screen.queryByTestId("row-author")).toBeNull();
+	});
+
 	it("routes clicks to the right handler without opening the row", async () => {
 		const user = userEvent.setup();
 		const h = renderRow();

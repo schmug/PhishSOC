@@ -151,6 +151,8 @@ export async function toolDraftReply(
 		 * paths so the row defaults to "user".
 		 */
 		createdBy?: "agent" | "user";
+		/** Name of the AI that writes this, shown in the app. */
+		draftedBy?: string;
 		/** Answers for the owner to choose from; `body` is the first one. */
 		options?: DraftOptions;
 	},
@@ -204,6 +206,7 @@ export async function toolDraftReply(
 			email_references: null,
 			thread_id: threadId,
 			created_by: params.createdBy,
+			drafted_by: params.draftedBy ?? null,
 			draft_options: params.options ? JSON.stringify(params.options) : null,
 		},
 		[],
@@ -228,7 +231,7 @@ export async function toolDraftReply(
 export async function toolOfferReplies(
 	env: Env,
 	mailboxId: string,
-	params: { originalEmailId: string; to: string; subject: string } & DraftOptions,
+	params: { originalEmailId: string; to: string; subject: string; draftedBy?: string } & DraftOptions,
 ) {
 	const checked = await Promise.all(
 		params.options.map(async (o) => ({
@@ -245,6 +248,7 @@ export async function toolOfferReplies(
 		body: options[0].body,
 		isPlainText: true,
 		createdBy: "agent",
+		draftedBy: params.draftedBy,
 		options: options.length > 1 ? { question: params.question.trim().slice(0, 200), options } : undefined,
 	});
 }
@@ -272,6 +276,8 @@ export async function toolDraftEmail(
 		 * paths so the row defaults to "user".
 		 */
 		createdBy?: "agent" | "user";
+		/** Name of the AI that writes this, shown in the app. */
+		draftedBy?: string;
 	},
 ): Promise<
 	| { status: string; draftId: string; threadId?: string; message: string; draft?: Record<string, string> }
@@ -319,6 +325,7 @@ export async function toolDraftEmail(
 			email_references: null,
 			thread_id: resolvedThreadId,
 			created_by: params.createdBy,
+			drafted_by: params.draftedBy ?? null,
 		},
 		[],
 	);
@@ -356,6 +363,8 @@ export async function toolUpdateDraft(
 		 * any edit, so an update never lowers its send-risk tier.
 		 */
 		createdBy?: "agent" | "user";
+		/** Name of the AI that writes this, shown in the app. */
+		draftedBy?: string;
 	},
 ): Promise<
 	| { status: string; newDraftId: string; oldDraftId: string; message: string }
@@ -364,7 +373,7 @@ export async function toolUpdateDraft(
 	const stub = getMailboxStub(env, mailboxId);
 
 	const oldDraft = (await stub.getEmail(params.draftId)) as
-		| (EmailFull & { created_by?: string | null })
+		| (EmailFull & { created_by?: string | null; drafted_by?: string | null })
 		| null;
 	// Only messages in the Drafts folder are drafts. Anything else is left
 	// alone: updating replaces the row, so it must never touch received mail.
@@ -406,6 +415,9 @@ export async function toolUpdateDraft(
 			email_references: oldDraft.email_references || null,
 			thread_id: oldDraft.thread_id || newDraftId,
 			created_by: createdBy,
+			// Whoever wrote the text there now.
+			drafted_by:
+				(params.bodyHtml !== undefined ? params.draftedBy : undefined) ?? oldDraft.drafted_by ?? params.draftedBy ?? null,
 		},
 		[],
 	);
@@ -493,6 +505,8 @@ export async function toolSendReply(
 		bcc?: string | string[];
 		subject: string;
 		bodyHtml: string;
+		/** Name of the AI that writes this, shown in the app. */
+		draftedBy?: string;
 		/** Optional step-up confirmation token required for tier ≥ 1 sends. */
 		confirmationToken?: string;
 	},
@@ -590,6 +604,7 @@ export async function toolSendReply(
 			thread_id: threadId,
 			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
 			created_by: "agent",
+			drafted_by: params.draftedBy ?? null,
 			send_risk: sendRiskRecord(gate),
 		},
 		[],
@@ -619,6 +634,8 @@ export async function toolSendEmail(
 		subject: string;
 		bodyHtml: string;
 		attachments?: ToolAttachment[];
+		/** Name of the AI that writes this, shown in the app. */
+		draftedBy?: string;
 		/** Optional step-up confirmation token required for tier ≥ 1 sends. */
 		confirmationToken?: string;
 	},
@@ -719,6 +736,7 @@ export async function toolSendEmail(
 			thread_id: messageId,
 			message_id: assignedMessageId(sent?.messageId) ?? outgoingMessageId,
 			created_by: "agent",
+			drafted_by: params.draftedBy ?? null,
 			send_risk: sendRiskRecord(gate),
 		},
 		sentAttachments,
