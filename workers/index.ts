@@ -7,7 +7,7 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import type { MailboxInbound, CatchallInbound } from "./providers/types";
 import { attachmentObjectKey, MAX_ATTACHMENTS_PER_EMAIL, type StoredAttachment } from "./lib/attachments";
-import { listMailboxes } from "./lib/email-helpers";
+import { isMailCheckMailbox, listMailboxes } from "./lib/email-helpers";
 import { handleReplyEmail, handleForwardEmail } from "./routes/reply-forward";
 import { Folders } from "../shared/folders";
 import type { Env } from "./types";
@@ -2093,6 +2093,9 @@ async function receiveEmail(normalized: MailboxInbound, env: Env, ctx: Execution
 			blockSettings?.security?.thresholds?.tag,
 		);
 	}
+
+	// The hourly mail check stops here: scanned, but nobody is told. See mail-check.ts.
+	if (isMailCheckMailbox(mailboxId)) return { messageId, verdict: securityVerdict };
 
 	// Inline gateway relay (issue #32). When this mailbox's domain has an
 	// enabled relay policy, the verdict decides whether the message ALSO

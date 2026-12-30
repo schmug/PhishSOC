@@ -319,6 +319,7 @@ The minutely cron polls Workspace sidecar mailboxes. The hourly cron refreshes i
 | [docs/sidecar-credentials.md](docs/sidecar-credentials.md) | Workspace sidecar service account setup and rotation |
 | [docs/yaramail-sidecar.md](docs/yaramail-sidecar.md) | YARA attachment scanner deployment and interface |
 | [docs/honeypots.md](docs/honeypots.md) | Honeypot mailboxes |
+| [docs/mail-check.md](docs/mail-check.md) | Hourly test email, with a phone alert when mail stops arriving or being scanned |
 | [docs/testing.md](docs/testing.md) | Test layout and CI |
 | [docs/security-policies.md](docs/security-policies.md) | Dependabot/CodeQL remediation SLAs and merge gates |
 | [docs/support.md](docs/support.md) | Release support policy |
