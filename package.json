@@ -29,7 +29,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/react": "^4.0.177",
-		"@cloudflare/ai-chat": "^0.12.2",
+		"@cloudflare/ai-chat": "^0.13.0",
 		"@cloudflare/kumo": "^1.19.0",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/sdk": "1.32.2",
@@ -47,7 +47,7 @@
 		"@tiptap/extension-underline": "3.35.3",
 		"@tiptap/react": "3.35.3",
 		"@tiptap/starter-kit": "3.35.3",
-		"agents": "^0.34.1",
+		"agents": "^0.38.1",
 		"ai": "^7.0.173",
 		"dompurify": "^3.5.0",
 		"drizzle-orm": "^0.45.3",
@@ -85,8 +85,8 @@
 		}
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "1.43.1",
-		"@cloudflare/vitest-pool-workers": "^0.22.0",
+		"@cloudflare/vite-plugin": "1.72.4",
+		"@cloudflare/vitest-pool-workers": "^0.23.0",
 		"@cloudflare/workers-types": "^4.20260702.1",
 		"@react-router/dev": "^7.18.8",
 		"@tailwindcss/vite": "^4.3.3",
@@ -104,6 +104,6 @@
 		"vite": "^8.3.8",
 		"vite-tsconfig-paths": "^6.1.1",
 		"vitest": "^4.1.12",
-		"wrangler": "~4.107.1"
+		"wrangler": "~4.177.0"
 	}
 }
