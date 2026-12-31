@@ -284,6 +284,32 @@ describe("refreshHours staleness gate", () => {
 		expect(fetchUrls).toHaveLength(1);
 	});
 
+	it.each([
+		// The 23:00 run saved its time at 23:01:42; the next runs start at :00:30.
+		["1-hour feed, next hourly run", 1, 59, 1],
+		["6-hour feed, one run early", 6, 5 * 60 - 1, 0],
+		["6-hour feed, sixth run", 6, 6 * 60 - 1, 1],
+	])("counts cron runs, not exact minutes: %s", async (_name, refreshHours, minutesAgo, fetches) => {
+		const fetchMock = vi.fn(async () => new Response(feedBody(5), { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		const { env } = makeEnv({
+			mailboxSettings: {
+				intel: {
+					feeds: [
+						{ id: "test-feed", url: "https://test.example/feed.txt", kind: "url", refresh_hours: refreshHours },
+					],
+				},
+			},
+			feedState: makeFeedState({
+				last_fetched_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+			}),
+		});
+
+		await refreshAllFeeds(env);
+
+		expect(fetchMock).toHaveBeenCalledTimes(fetches);
+	});
+
 	it("fetches a feed with no prior state (first run)", async () => {
 		const fetchUrls: string[] = [];
 		vi.stubGlobal(
