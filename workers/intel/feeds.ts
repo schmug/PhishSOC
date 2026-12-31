@@ -63,6 +63,13 @@ export const EXACT_SHARDS = 20;
  */
 export const FEED_TIMEOUT_MS = 180_000;
 
+/**
+ * How early a feed may refresh. The cron runs hourly but a feed's time is saved
+ * when its download ends, so the run one interval later always finds it a
+ * little too fresh. Half a cron period lets that run through and no other.
+ */
+const REFRESH_SLACK_MS = 30 * 60 * 1000;
+
 function bloomKey(feedId: string) {
 	return `intel:${feedId}:bloom`;
 }
@@ -386,7 +393,7 @@ export async function refreshAllFeeds(
 				// a first run and always triggers a fetch.
 				if (state?.last_fetched_at) {
 					const elapsedMs = Date.now() - Date.parse(state.last_fetched_at);
-					if (elapsedMs < feed.refreshHours * 3600 * 1000) continue;
+					if (elapsedMs < feed.refreshHours * 3600 * 1000 - REFRESH_SLACK_MS) continue;
 				}
 				const refreshed = await refreshFeed(env, mailboxId, feed, state);
 				feeds++;
