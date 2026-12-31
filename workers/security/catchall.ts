@@ -4,7 +4,7 @@
  * Catch-all analyzer — heuristic threat scoring for mailbox-less messages.
  *
  * Composes the existing pure scorers (auth, URLs) with env-level IP reputation
- * (CrowdSec CTI + Spamhaus DROP/EDROP). Never calls env.AI, never reads
+ * (CrowdSec CTI + Spamhaus DROP). Never calls env.AI, never reads
  * per-mailbox settings, never persists — the caller owns storage.
  */
 

@@ -316,7 +316,7 @@ describe("URLhaus Auth-Key in the feed URL", () => {
 		const result = await refreshAllFeeds(envWithFeed({ id: "urlhaus" }, ` ${KEY}\n`));
 
 		expect(calls).toEqual([`https://${HOST}/v2/files/exports/${KEY}/urls_recent.txt`]);
-		expect(result).toEqual({ feeds: 1, entries: 1 });
+		expect(result).toMatchObject({ feeds: 1, entries: 1 });
 		expect(savedStates).toHaveLength(1);
 		expect(JSON.stringify(savedStates)).not.toContain(KEY);
 	});

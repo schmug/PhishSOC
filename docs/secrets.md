@@ -82,6 +82,16 @@ scoped to `/api/v1/confirm` from the Cloudflare dashboard.
 | **Rotation cadence** | Immediately if leaked: anyone with the URL can report a pass and hide an outage. Create a new check and replace the secret. |
 | **If missing** | The mail check is off and sends no test email. |
 
+### `FEED_CHECK_PING_URL` — optional
+
+| Field | Value |
+| --- | --- |
+| **What it is** | Healthchecks.io ping URL for the [feed check](feed-check.md). PhishSOC calls it every hour when all threat feeds are up to date, and calls `<url>/fail` with the names of the feeds that have stopped when they aren't. |
+| **Where stored** | Cloudflare Workers secret — `wrangler secret put FEED_CHECK_PING_URL` |
+| **Who has access** | Cloudflare account members with Workers Admin or Super Administrator role; the owner of the Healthchecks.io project |
+| **Rotation cadence** | Immediately if leaked: anyone with the URL can report a pass and hide a stopped feed. Create a new check and replace the secret. |
+| **If missing** | Feeds still refresh, but a feed that stops is only logged. |
+
 ### `NEW_EMAIL_WEBHOOK_URL` — optional
 
 | Field | Value |

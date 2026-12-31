@@ -103,14 +103,6 @@ export const DEFAULT_FEEDS: FeedDefinition[] = [
 			"Spamhaus DROP — hijacked netblocks and known spam operations (no auth).",
 	},
 	{
-		id: "spamhaus-edrop",
-		url: "https://www.spamhaus.org/drop/edrop.txt",
-		kind: "ip-cidr",
-		refreshHours: 12,
-		description:
-			"Spamhaus EDROP — extended DROP list of additional spammer netblocks (no auth).",
-	},
-	{
 		// CrowdSec community blocklist — IPs reported by the CrowdSec Security
 		// Engine network. Strongest signal on attacker infra used for web
 		// scans / drive-by / exploit-kit hosting, exactly the kind of IPs

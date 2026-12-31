@@ -90,7 +90,7 @@ describe("refreshAllFeeds — url feeds store a path prefilter key", () => {
 			intel: { feeds: [{ id: "probe-url", kind: "url", url: "https://feeds.example/list.txt" }] },
 			bloomKv: createFakeFeedKv([]),
 		});
-		expect(await refreshAllFeeds(env)).toEqual({ feeds: 1, entries: 3001 });
+		expect(await refreshAllFeeds(env)).toMatchObject({ feeds: 1, entries: 3001 });
 		vi.spyOn(console, "info").mockImplementation(() => {});
 
 		const hit = await checkUrlAgainstFeeds(env, MAILBOX, "https://multi.example/p?c=3&b=2&x=9&a=1");

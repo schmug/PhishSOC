@@ -106,6 +106,12 @@ export interface Env extends Cloudflare.Env {
 	 */
 	MAIL_CHECK_PING_URL?: string;
 	/**
+	 * Ping URL of the outside monitor for the threat feeds. Unset means nobody
+	 * is told when a feed stops. See docs/feed-check.md. Set with
+	 * `wrangler secret put FEED_CHECK_PING_URL`.
+	 */
+	FEED_CHECK_PING_URL?: string;
+	/**
 	 * Optional operator webhook for ops-visibility "new mail" notifications
 	 * (issue #563). When set, every non-honeypot, non-report-ingested inbound
 	 * email POSTs a `{"text": "..."}` chat message here — the shape Google

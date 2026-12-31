@@ -25,7 +25,7 @@ seed, not a comprehensive style guide.
 | --- | --- |
 | `workers/agent/` | `EmailAgent` and `OrgAgent` Durable Objects — per-mailbox AI agent (9 email tools, auto-draft, streaming) and org-wide agent |
 | `workers/security/` | Synchronous security pipeline: SPF/DKIM/DMARC, URL heuristics, LLM classifier, sender reputation, off-hours scoring, and verdict aggregation |
-| `workers/intel/` | Async deep-scan stage: redirect-chain resolution, RDAP domain age, CrowdSec CTI, Spamhaus DROP/EDROP CIDR, attachment heuristics, and threat-intel feed management |
+| `workers/intel/` | Async deep-scan stage: redirect-chain resolution, RDAP domain age, CrowdSec CTI, Spamhaus DROP CIDR, attachment heuristics, and threat-intel feed management |
 | `workers/lib/` | Shared backend helpers: mailbox/domain/org settings resolution, attachment storage, email helpers, token handling, and schema definitions |
 | `workers/routes/` | Hono sub-apps for scoped API routes: reply/forward, DMARC, TLS-RPT, cases, send-email, hub UI, ACL |
 | `workers/providers/` | Pluggable mail ingress/egress adapters (#30): CF Email Routing + Resend defaults, Google Workspace API-sidecar poller (#31) |

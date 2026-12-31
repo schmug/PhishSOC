@@ -139,7 +139,7 @@ export async function runDeepScan(input: DeepScanInput): Promise<DeepScanResult>
 		console.error("deep-scan CTI stage failed:", (e as Error).message);
 	}
 
-	// IP-CIDR feed lookup (Spamhaus DROP/EDROP and similar). Independent of
+	// IP-CIDR feed lookup (Spamhaus DROP and similar). Independent of
 	// CTI — runs even on deploys without `CROWDSEC_CTI_API_KEY`. Same per-IP
 	// set as CTI so the resolution work is amortised across both stages.
 	try {
@@ -427,7 +427,7 @@ async function scanCti(
  * we avoid a second code path for fakes/tests that mock only `get`/`put`.
  * User-configured ip-cidr feeds will only enable the stage if they share
  * an id with a default; that's a fine constraint while only Spamhaus
- * DROP/EDROP ship by default.
+ * DROP ship by default.
  */
 async function ipStageEnabled(env: Env, _mailboxId: string): Promise<boolean> {
 	if (env.CROWDSEC_CTI_API_KEY) return true;
@@ -462,7 +462,7 @@ const IP_FEED_MAX_ADD = 25;
 const IP_FEED_PER_HIT = 20;
 
 /**
- * Look each resolved IP up in `ip-cidr` feeds (Spamhaus DROP/EDROP and
+ * Look each resolved IP up in `ip-cidr` feeds (Spamhaus DROP and
  * any user-configured equivalents). Independent of CTI — works on deploys
  * without `CROWDSEC_CTI_API_KEY`.
  *

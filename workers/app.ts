@@ -18,7 +18,7 @@ import {
 import { normalizeInbound } from "./providers/cf-routing";
 import { receiveGatewayPassthrough } from "./lib/gateway-receive";
 import { EmailMCP } from "./mcp";
-import { refreshAllFeeds } from "./intel/feeds";
+import { refreshAndCheckFeeds } from "./intel/feed-check";
 import { pollSidecarMailboxes, reapSidecarBodies } from "./providers/workspace";
 import { isMailCheckMailbox } from "./lib/email-helpers";
 import { receiveMailCheck, sendMailCheck } from "./lib/mail-check";
@@ -244,16 +244,8 @@ export default {
 		// Hourly mail check. Reports its own failures. See mail-check.ts.
 		ctx.waitUntil(sendMailCheck(env));
 
-		ctx.waitUntil(
-			refreshAllFeeds(env).then(
-				(r) =>
-					console.log(
-						`intel: refreshed ${r.feeds} feeds, ${r.entries} entries`,
-					),
-				(e) =>
-					console.error("intel feed refresh failed:", (e as Error).message),
-			),
-		);
+		// Threat feeds. Reports a feed that has stopped. See feed-check.ts.
+		ctx.waitUntil(refreshAndCheckFeeds(env));
 
 		// Reap expired WebAuthn step-up challenges (#376). consumeChallenge only
 		// deletes on a successful consume, so abandoned step-ups leave rows that

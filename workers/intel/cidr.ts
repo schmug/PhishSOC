@@ -6,7 +6,7 @@
  * Tiny IPv4-only CIDR helpers for IP-vs-feed membership testing.
  *
  * Why hand-rolled: `ipaddr.js`/`netmask` are not in deps and we don't need
- * IPv6 — Spamhaus DROP/EDROP and the deep-scan A-record lookups are IPv4
+ * IPv6 — Spamhaus DROP and the deep-scan A-record lookups are IPv4
  * only. Keeping this in workers code avoids a runtime dependency for a few
  * dozen lines of bit math.
  *
