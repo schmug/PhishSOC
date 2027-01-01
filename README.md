@@ -276,8 +276,8 @@ mx.cloudflare.net, google.com, outlook.com
 - **Redirect-chain resolution** follows up to 5 hops so later checks see the real destination.
 - **RDAP domain age**: under 7 days +20, under 30 days +10.
 - **CrowdSec CTI** (optional, `CROWDSEC_CTI_API_KEY`): redirect-target IPs resolved over DoH and checked for phishing/exploit behaviors and malicious reputation. Capped at +25, cached 12h in KV.
-- **Spamhaus DROP/EDROP**: refreshed every 12h by cron; redirect-target IPs in a listed CIDR add +20.
-- **CrowdSec community blocklist**: an operator-configured IP feed (`intel.feeds`, with an `auth_secret`) on the same path as DROP/EDROP.
+- **Spamhaus DROP**: refreshed every 12h by cron; redirect-target IPs in a listed CIDR add +20.
+- **CrowdSec community blocklist**: an operator-configured IP feed (`intel.feeds`, with an `auth_secret`) on the same path as DROP.
 - **Attachment heuristics**: dangerous and macro-enabled types, double extensions, MIME/extension mismatch, payload-advertising archives.
 
 ### Threat-intel hub
@@ -322,6 +322,7 @@ The minutely cron polls Workspace sidecar mailboxes. The hourly cron refreshes i
 | [docs/yaramail-sidecar.md](docs/yaramail-sidecar.md) | YARA attachment scanner deployment and interface |
 | [docs/honeypots.md](docs/honeypots.md) | Honeypot mailboxes |
 | [docs/mail-check.md](docs/mail-check.md) | Hourly test email, with a phone alert when mail stops arriving or being scanned |
+| [docs/feed-check.md](docs/feed-check.md) | Alert when a threat feed stops updating |
 | [docs/testing.md](docs/testing.md) | Test layout and CI |
 | [docs/security-policies.md](docs/security-policies.md) | Dependabot/CodeQL remediation SLAs and merge gates |
 | [docs/support.md](docs/support.md) | Release support policy |

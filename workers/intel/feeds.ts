@@ -297,7 +297,7 @@ export function feedBloomKeys(values: string[], kind: "domain" | "url"): string[
 }
 
 /**
- * Parse a CIDR-per-line body (e.g. Spamhaus DROP/EDROP).
+ * Parse a CIDR-per-line body (e.g. Spamhaus DROP).
  *
  * Format expected:
  *   - One CIDR (or bare IP) per line.
@@ -354,20 +354,46 @@ function safeHostname(url: string): string | null {
 	}
 }
 
+export interface RefreshResult {
+	feeds: number;
+	entries: number;
+	/** One line for each feed that has had no new download for too long. */
+	stopped: string[];
+	/** Ids of feeds whose last download couldn't be read. */
+	unknown: string[];
+}
+
+/**
+ * How long a feed may go without a download before it counts as stopped. Every
+ * feed gets several failed tries first, and still has stored data at this point:
+ * `refreshFeed` keeps it for four refreshes, and at least a day.
+ */
+function stoppedAfterMs(feed: FeedDefinition): number {
+	return Math.max(6, feed.refreshHours * 2) * 3600 * 1000 - REFRESH_SLACK_MS;
+}
+
+/** Why a feed counts as stopped, or null. Never quotes the URL, which can hold a key. */
+function stoppedReason(feed: FeedDefinition, lastFetchedAt: string | null | undefined): string | null {
+	if (!lastFetchedAt) return `${feed.id}: never downloaded`;
+	const ageMs = Date.now() - Date.parse(lastFetchedAt);
+	if (ageMs < stoppedAfterMs(feed)) return null;
+	return `${feed.id}: last downloaded ${Math.round(ageMs / 3600_000)} hours ago`;
+}
+
 /** Refresh all feeds across all mailboxes. Called from the cron handler. */
-export async function refreshAllFeeds(
-	env: Env,
-): Promise<{ feeds: number; entries: number }> {
+export async function refreshAllFeeds(env: Env): Promise<RefreshResult> {
 	if (!env.BLOOM_KV) {
 		console.warn(
 			"BLOOM_KV binding not configured — skipping intel feed refresh",
 		);
-		return { feeds: 0, entries: 0 };
+		return { feeds: 0, entries: 0, stopped: ["BLOOM_KV is not configured"], unknown: [] };
 	}
 	const mailboxes = await listMailboxes(env.BUCKET);
 	const handled = new Set<string>();
 	let feeds = 0;
 	let entries = 0;
+	const stopped: string[] = [];
+	const unknown: string[] = [];
 	for (const { id: mailboxId } of mailboxes) {
 		const settings = await loadMailboxIntelSettings(env, mailboxId);
 		const resolved = resolveFeeds(env, settings);
@@ -383,11 +409,18 @@ export async function refreshAllFeeds(
 				console.warn(
 					`feed ${feed.id} is not refreshing: set the ${feed.urlKeySecret} Worker secret`,
 				);
+				stopped.push(`${feed.id}: the ${feed.urlKeySecret} secret is not set`);
+				continue;
+			}
+			let state: FeedState;
+			try {
+				state = await getMailboxStub(env, mailboxId).getIntelFeedState(feed.id);
+			} catch (e) {
+				console.error(`feed refresh ${feed.id} failed:`, (e as Error).message);
+				unknown.push(feed.id);
 				continue;
 			}
 			try {
-				const stub = getMailboxStub(env, mailboxId);
-				const state = await stub.getIntelFeedState(feed.id);
 				// Honor refreshHours: skip if the feed was fetched more recently than
 				// its configured interval. A null/absent last_fetched_at is treated as
 				// a first run and always triggers a fetch.
@@ -398,12 +431,16 @@ export async function refreshAllFeeds(
 				const refreshed = await refreshFeed(env, mailboxId, feed, state);
 				feeds++;
 				entries += refreshed.entries;
+				// An empty list isn't stored and doesn't count as a download.
+				if (refreshed.entries > 0) continue;
 			} catch (e) {
 				console.error(`feed refresh ${feed.id} failed:`, (e as Error).message);
 			}
+			const reason = stoppedReason(feed, state?.last_fetched_at);
+			if (reason) stopped.push(reason);
 		}
 	}
-	return { feeds, entries };
+	return { feeds, entries, stopped, unknown };
 }
 
 /** The key a feed carries in its URL path, or undefined when none is set. */
@@ -991,7 +1028,7 @@ function formatCidr(c: Ipv4Cidr): string {
 
 /**
  * Mailbox-agnostic variant of `checkIpAgainstFeeds` — checks only the
- * default `ip-cidr` feeds (Spamhaus DROP/EDROP) against global `BLOOM_KV`.
+ * default `ip-cidr` feeds (Spamhaus DROP) against global `BLOOM_KV`.
  * Used by the catch-all analyzer which has no per-mailbox context.
  */
 export async function checkIpAgainstDefaultFeeds(

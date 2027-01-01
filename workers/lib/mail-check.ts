@@ -14,14 +14,12 @@ import type { MailboxInbound } from "../providers/types";
 import type { Env } from "../types";
 import { getMailboxStub, MAIL_CHECK_LOCALPART } from "./email-helpers";
 import { stripDefaultEqual } from "./mailbox-settings";
+import { pingMonitor } from "./monitor-ping";
 
 /** Outside `mailboxes/`, so it never shows up as a mailbox. */
 const STATE_KEY = "mail-check/state.json";
 /** The classifier sometimes times out, so a failed scan is tried again. */
 const MAX_ATTEMPTS = 3;
-
-const PING_TRIES = 3;
-const PING_TIMEOUT_MS = 10_000;
 
 interface MailCheckState {
 	/** Subject of the message we are waiting for. */
@@ -34,27 +32,7 @@ function addressOf(env: Env): string | null {
 	return domain ? `${MAIL_CHECK_LOCALPART}@${domain}` : null;
 }
 
-/**
- * Tell the monitor that the check passed, or why it failed. Never throws: a
- * ping that doesn't get through is late, and the monitor alerts on that.
- */
-async function ping(env: Env, problem?: string): Promise<void> {
-	const base = env.MAIL_CHECK_PING_URL?.trim().replace(/\/+$/, "");
-	if (!base) return;
-	for (let i = 1; i <= PING_TRIES; i++) {
-		try {
-			const res = await fetch(problem ? `${base}/fail` : base, {
-				method: "POST",
-				body: problem ?? "ok",
-				signal: AbortSignal.timeout(PING_TIMEOUT_MS),
-			});
-			if (res.ok) return;
-			console.error(`mail check: ping ${i} of ${PING_TRIES} returned ${res.status}`);
-		} catch (e) {
-			console.error(`mail check: ping ${i} of ${PING_TRIES} failed:`, (e as Error).message);
-		}
-	}
-}
+const ping = (env: Env, problem?: string) => pingMonitor(env.MAIL_CHECK_PING_URL, "mail check", problem);
 
 async function readState(env: Env): Promise<MailCheckState> {
 	const obj = await env.BUCKET.get(STATE_KEY);
